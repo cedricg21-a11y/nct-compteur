@@ -63,6 +63,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         clearId = sounds.load(this, R.raw.clear, 1);
         String lx = getIntent().getStringExtra("light");
         Dash.applyTheme(lx != null ? lx.equals("1") : cfg.getBoolean("light", false));
+        strava = new StravaSync(this);
         dash = new Dash(this, this);
         try { dash.version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) {}
         dash.setCfg(cfg.getInt("ftp", 250), cfg.getInt("hrMax", 185), cfg.getFloat("weight", 72f));
@@ -120,6 +121,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         if (md == 12) dash.demoBrief();
         if (md == 13) dash.demoRavito();
         if (md == 14) dash.demoAlertMenu();
+        if (md == 16) { strava.demo(); dash.goHome(); dash.openStrava(); }
         if (md == 15) {
             try {
                 Route d1 = Route.demo(1000, 0); d1.writeGpx(new java.io.File(android.os.Environment.getExternalStorageDirectory(), "NCT/routes/Boucle du Pays d'Auge.gpx"));
@@ -255,6 +257,60 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
 
     @Override public void radarClear() { if (radarSound()) playAlarm(clearId, 900); }
     @Override public void radarBeep() { if (radarSound()) playAlarm(radarId, 900); }
+    // ------------------------------------------------------------ Strava
+    private StravaSync strava;
+
+    @Override public StravaSync strava() { return strava; }
+
+    @Override public void stravaOpen() {
+        if (!strava.configured()) { stravaSetup(); return; }
+        if (!strava.connected()) { stravaAuthorize(); return; }
+        dash.openStrava();
+    }
+
+    /** saisie de l'ID client et du secret client de l'appli API Strava */
+    @Override public void stravaSetup() {
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding(48, 24, 48, 0);
+        android.widget.TextView info = new android.widget.TextView(this);
+        info.setText("Strava → Paramètres → Mon application API.\nDomaine de rappel : localhost");
+        final android.widget.EditText id = new android.widget.EditText(this);
+        id.setHint("ID client"); id.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); id.setText(strava.clientId());
+        final android.widget.EditText sec = new android.widget.EditText(this);
+        sec.setHint("Secret client"); sec.setSingleLine(true);
+        sec.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        box.addView(info); box.addView(id); box.addView(sec);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Connecter Strava")
+                .setView(box)
+                .setNegativeButton("Annuler", null)
+                .setPositiveButton("Connecter", (d, w) -> {
+                    String a = id.getText().toString().trim(), b = sec.getText().toString().trim();
+                    if (a.isEmpty() || b.isEmpty()) { dash.toast("ID ET SECRET REQUIS", Dash.ORANGE); return; }
+                    strava.setCredentials(a, b);
+                    stravaAuthorize();
+                }).show();
+    }
+
+    @Override public void stravaAuthorize() {
+        String url = strava.startAuth(() -> {
+            try {
+                startActivity(new android.content.Intent(this, MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+            } catch (Exception ignored) {}
+            if (strava.connected()) { dash.toast("STRAVA CONNECTÉ ✓", Dash.CYAN); dash.openStrava(); }
+            else dash.toast("STRAVA : " + strava.status.toUpperCase(java.util.Locale.FRANCE), Dash.ORANGE);
+        });
+        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
+        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { i.setPackage("com.android.chrome"); startActivity(i); }
+        catch (Exception e) {
+            try { i.setPackage(null); startActivity(i); } catch (Exception e2) { dash.toast("AUCUN NAVIGATEUR", Dash.ORANGE); }
+        }
+    }
+
+    @Override public void stravaDisconnect() { strava.disconnect(); }
+
     // ------------------------------------------------------------ parcours
     private Route route;
     private boolean freezeRoute;   // démo : fige l'état hors parcours

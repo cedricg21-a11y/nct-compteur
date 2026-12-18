@@ -116,6 +116,7 @@ jobs:
             adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 --ei ff 0 --ei mode 15 ; sleep 6 ; adb exec-out screencap -p > shots/N6-liste-parcours.png
             adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 --ei ff 1000 --ei page 3 --ei route 0 -e alert climb ; sleep 4 ; adb exec-out screencap -p > shots/N7-alerte-montee.png
             adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 --ei ff 0 --ei mode 10 --ei route 0 ; sleep 4 ; adb exec-out screencap -p > shots/N8-accueil-parcours.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 --ei ff 0 --ei mode 16 ; sleep 5 ; adb exec-out screencap -p > shots/N9-strava.png
             adb shell input keyevent 4 ; sleep 1
             adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity ; sleep 6 ; adb exec-out screencap -p > shots/8-premier-lancement.png
             adb logcat -d -s AndroidRuntime:E NCT-RIDE:* NCT-BLE:* NCT-MAP:* > shots/logcat.txt || true
