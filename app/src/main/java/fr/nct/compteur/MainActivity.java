@@ -64,6 +64,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         String lx = getIntent().getStringExtra("light");
         Dash.applyTheme(lx != null ? lx.equals("1") : cfg.getBoolean("light", false));
         strava = new StravaSync(this);
+        strava.onError = this::stravaError;
         dash = new Dash(this, this);
         try { dash.version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) {}
         dash.setCfg(cfg.getInt("ftp", 250), cfg.getInt("hrMax", 185), cfg.getFloat("weight", 72f));
@@ -316,8 +317,15 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         dash.toast("CONNEXION À STRAVA…", Dash.CYAN);
         strava.handleCallback(i.getData().toString(), () -> {
             if (strava.connected()) { dash.toast("STRAVA CONNECTÉ ✓", Dash.CYAN); dash.openStrava(); }
-            else dash.toast("STRAVA : " + strava.status.toUpperCase(java.util.Locale.FRANCE), Dash.ORANGE);
+            else stravaError(strava.status);
         });
+    }
+
+    /** affiche l'erreur Strava en entier (un toast la couperait) */
+    private void stravaError(String msg) {
+        try {
+            new android.app.AlertDialog.Builder(this).setTitle("Strava").setMessage(msg).setPositiveButton("OK", null).show();
+        } catch (Exception e) { dash.toast("STRAVA : ERREUR", Dash.ORANGE); }
     }
 
     // ------------------------------------------------------------ parcours

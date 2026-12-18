@@ -88,7 +88,7 @@ public class StravaSync {
                 }
             } catch (Exception e) {
                 Log.w(TAG, "auth", e);
-                status = "Échec de la connexion : " + e.getMessage();
+                status = "Échange du code refusé — " + e.getMessage();
             } finally { busy = false; h.post(done); }
         }).start();
     }
@@ -182,6 +182,7 @@ public class StravaSync {
 
     // ------------------------------------------------------------------ itinéraires
     public boolean demoMode;
+    public java.util.function.Consumer<String> onError;
 
     public void refresh(final Runnable done) {
         if (busy || demoMode) return;
@@ -205,7 +206,8 @@ public class StravaSync {
                 status = athlete() + " · " + routes.size() + " itinéraire" + (routes.size() > 1 ? "s" : "");
             } catch (Exception e) {
                 Log.w(TAG, "liste", e);
-                status = routes.isEmpty() ? "Pas de connexion à Strava : " + e.getMessage() : "Hors ligne : liste enregistrée (" + e.getMessage() + ")";
+                status = (routes.isEmpty() ? "Liste des itinéraires impossible — " : "Liste non mise à jour — ") + e.getMessage();
+                h.post(() -> { if (onError != null) onError.accept(status); });
             } finally { busy = false; h.post(done); }
         }).start();
     }
