@@ -454,6 +454,7 @@ public class Dash extends View {
         if (mode == M_ROUTES) { routesButton(b); invalidate(); return; }
         if (mode == M_STRAVA) { stravaButton(b); invalidate(); return; }
         if (mode == M_RINFO) { infoButton(b); invalidate(); return; }
+        if (mode == M_METEO) { if (b.equals("lap") || b.equals("startstop")) mode = M_HOME; invalidate(); return; }
         Coach.Alert al = coach.current();
         if (al != null && (al.ask || al.critical) && mode == M_DASH && !pauseMenu && (b.equals("startstop") || b.equals("lap"))) {
             coach.answer(b.equals("startstop") && (al.ask || al.critical)); invalidate(); return;
@@ -637,6 +638,7 @@ public class Dash extends View {
             if (mode == M_ROUTES) { routesTap(x, y); invalidate(); return true; }
             if (mode == M_STRAVA) { stravaTap(x, y); invalidate(); return true; }
             if (mode == M_RINFO) { infoTap(x, y); invalidate(); return true; }
+            if (mode == M_METEO) { if (y > H - FOOT || y < 56) mode = M_HOME; invalidate(); return true; }
             Coach.Alert al = coach.current();
             if (al != null && mode == M_DASH && !pauseMenu && y >= 52 && y <= alertB) {
                 if (al.ask) { if (y >= alertBtnT) coach.answer(x >= 240); }
@@ -743,7 +745,15 @@ public class Dash extends View {
         }
     }
 
-    private String tempStr() { float[] w = host.wind(); return w != null && w.length > 4 && !Float.isNaN(w[4]) ? String.valueOf(Math.round(w[4])) : "--"; }
+    private String tempStr() { float[] w = host.wind(); double f = feels(w); return Double.isNaN(f) ? "--" : String.valueOf(Math.round(f)); }
+
+    /** température ressentie (prévision Open-Meteo, sinon refroidissement éolien calculé) */
+    static double feels(float[] w) {
+        if (w == null || w.length < 5 || Float.isNaN(w[4])) return Double.NaN;
+        if (w.length > 5 && !Float.isNaN(w[5])) return w[5];
+        double t = w[4], v = w[1];
+        return t <= 10 && v > 4.8 ? 13.12 + 0.6215 * t - 11.37 * Math.pow(v, 0.16) + 0.3965 * t * Math.pow(v, 0.16) : t;
+    }
 
     /** coût du vent en watts (positif = te freine), ou NaN */
     private double windCost() {
@@ -776,7 +786,7 @@ public class Dash extends View {
         float cy = top + avail / 2 + 6 * kz;
         float R = 190;
         // coins (non mis à l'échelle)
-        corner(c, true, top + 18, "TEMP.", tempStr(), TXT, "°C", 46);
+        corner(c, true, top + 18, "RESSENTI", tempStr(), TXT, "°C", 46);
         double wc = windCost();
         String wcs = Double.isNaN(wc) ? "--" : (wc >= 0 ? "+" : "−") + Math.round(Math.abs(wc));
         corner(c, false, top + 18, "VENT", wcs, Double.isNaN(wc) ? MUTE : wc >= 0 ? ORANGE : CYAN, " W", 46);
@@ -960,7 +970,7 @@ public class Dash extends View {
             c.restore();
             // coins : température / coût du vent
             float cy0 = navRoute() != null ? top + 104 : top + 22;
-            corner(c, true, cy0, "TEMP.", tempStr(), TXT, "°C", 40);
+            corner(c, true, cy0, "RESSENTI", tempStr(), TXT, "°C", 40);
             double wc = windCost();
             corner(c, false, cy0, "VENT", Double.isNaN(wc) ? "--" : (wc >= 0 ? "+" : "−") + Math.round(Math.abs(wc)),
                     Double.isNaN(wc) ? MUTE : wc >= 0 ? ORANGE : CYAN, " W", 40);
@@ -1670,6 +1680,7 @@ public class Dash extends View {
 
     private void homeTap(float x, float y) {
         if (y < 56) return;
+        if (y >= 64 && y <= 222) { openMeteo(); return; }
         if (y >= hGoT && y <= hCardB - 12) { homeSel = 0; homeOk(0); return; }
         if (sugs.size() > 1 && y >= hNavY && y <= hNavY + 56) {
             if (x < 90) { sugIdx = (sugIdx + sugs.size() - 1) % sugs.size(); homeSel = 0; invalidate(); return; }
@@ -1765,11 +1776,12 @@ public class Dash extends View {
             text(c, kk, tx, t + 32, b7, fit(kk, b7, 13, tw, 10), MUTE, Paint.Align.LEFT, .12f);
             int[] rain = fc != null ? fc.rainAhead(180, 50) : new int[]{-1, 0};
             String sky = rain[0] < 0 ? "sec" : rain[0] <= 15 ? "pluie" : "pluie " + Coach.clockH(now() + rain[0] * 60000L);
-            String big = (Float.isNaN(w[4]) ? "" : Math.round(w[4]) + " °C · ") + sky;
+            double fl = feels(w);
+            String big = (Double.isNaN(fl) ? "" : Math.round(fl) + " °C · ") + sky;
             text(c, big, tx, t + 72, bc8, fit(big, bc8, 42, tw, 28), rain[0] >= 0 && rain[0] <= 15 ? AMBER : TXT, Paint.Align.LEFT, 0);
-            String l1 = "rafales " + Math.round(w[2]);
+            String l1 = (Float.isNaN(w[4]) ? "" : "ressenti · air " + Math.round(w[4]) + " °C · ") + "rafales " + Math.round(w[2]);
             if (fc != null) for (int hh = 1; hh <= 4; hh++) { double[] f = fc.at(now() + hh * 3600000L); if (f != null && f[1] - w[1] >= 6) { l1 += " · il forcit vers " + Coach.clockH(now() + hh * 3600000L); break; } }
-            text(c, l1, tx, t + 96, b6, 15, k(0xFFB5C2CF), Paint.Align.LEFT, 0);
+            text(c, l1, tx, t + 96, b6, fit(l1, b6, 15, tw, 11), k(0xFFB5C2CF), Paint.Align.LEFT, 0);
             String l2 = w[1] >= 8 ? "pars vers le " + Coach.card8(w[0]).toLowerCase(Locale.FRANCE) + " : retour dos" : "vent faible : sans importance";
             text(c, l2, tx, t + 118, b6, fit(l2, b6, 15, tw, 12), TXT, Paint.Align.LEFT, 0);
         } else {
@@ -1892,6 +1904,7 @@ public class Dash extends View {
         if (mode == M_ROUTES) { drawRoutes(c); return; }
         if (mode == M_STRAVA) { drawStrava(c); return; }
         if (mode == M_RINFO) { drawInfo(c); return; }
+        if (mode == M_METEO) { drawMeteo(c); return; }
         if (mode == M_HIST) { drawHistory(c, n); return; }
         if (mode == M_MENU) {
             panelHeader(c, "RÉGLAGES", "OUVRIR  ›");
@@ -2836,6 +2849,99 @@ public class Dash extends View {
         java.util.List<java.io.File> fs = host.routeFiles();
         if (!fs.isEmpty()) openInfo(fs.get(0), M_ROUTES);
         invalidate();
+    }
+
+    // ================================================================= page météo
+    static final int M_METEO = 11;
+    public void openMeteo() { mode = M_METEO; invalidate(); }
+
+    private void drawMeteo(Canvas c) {
+        panelHeader(c, "MÉTÉO", "‹  RETOUR", null);
+        float[] w = host.wind();
+        Wind fc = host.forecast();
+        double[] me = myPos();
+        if (w == null || fc == null) {
+            text(c, "Pas de prévision en mémoire.", 240, H / 2 - 10, b6, 19, TXT, Paint.Align.CENTER, 0);
+            text(c, "Connecte le wifi (ou le partage de connexion) :", 240, H / 2 + 20, b6, 15, MUTE, Paint.Align.CENTER, 0);
+            text(c, "la prévision se charge et reste disponible hors ligne.", 240, H / 2 + 42, b6, 15, MUTE, Paint.Align.CENTER, 0);
+            return;
+        }
+        // maintenant
+        float t = 64;
+        windRose(c, 84, t + 76, 62, w);
+        double fl = feels(w);
+        text(c, "RESSENTI MAINTENANT", 166, t + 26, b7, 12, MUTE, Paint.Align.LEFT, .12f);
+        text(c, (Double.isNaN(fl) ? "--" : String.valueOf(Math.round(fl))) + " °C", 166, t + 76, bc8, 52, TXT, Paint.Align.LEFT, 0);
+        text(c, (Float.isNaN(w[4]) ? "" : "air " + Math.round(w[4]) + " °C · ") + "vent " + Math.round(w[1]) + " km/h de " + Coach.card8(w[0]).toLowerCase(Locale.FRANCE),
+                166, t + 102, b6, fit("air 00 °C · vent 00 km/h de nord-ouest", b6, 15, 296, 11), k(0xFFB5C2CF), Paint.Align.LEFT, 0);
+        long set = Coach.sunset(me[0], me[1], now());
+        text(c, "rafales " + Math.round(w[2]) + " km/h" + (set > now() ? " · coucher " + Coach.clock(set) : ""), 166, t + 124, b6, 15, k(0xFFB5C2CF), Paint.Align.LEFT, 0);
+        // meilleur créneau des prochaines heures de jour : 3 h consécutives, le moins de pluie et de vent
+        long h0 = (now() / 3600000L + 1) * 3600000L;
+        double best = 1e9; long bestT = -1; double[] bestF = null;
+        for (int i = 0; i < 12; i++) {
+            long st = h0 + i * 3600000L;
+            if (set > 0 && st + 3 * 3600000L > set + 1800000L) break;
+            double cost = 0; double[] f0 = null; boolean ok = true;
+            for (int j = 0; j < 3; j++) {
+                double[] f = fc.at(st + j * 3600000L);
+                if (f == null) { ok = false; break; }
+                if (j == 0) f0 = f;
+                double fe = Double.isNaN(f[6]) ? f[3] : f[6];
+                cost += f[4] * 1.2 + Math.max(0, f[1] - 10) * 2 + Math.max(0, 6 - fe) * 1.5;
+            }
+            if (ok && cost < best) { best = cost; bestT = st; bestF = f0; }
+        }
+        float y = t + 150;
+        pf.setColor(TILE); rf.set(12, y, 468, y + 66); c.drawRoundRect(rf, 8, 8, pf);
+        ps.setColor(LINE); ps.setStrokeWidth(1.5f); c.drawRoundRect(rf, 8, 8, ps);
+        text(c, "MEILLEUR CRÉNEAU", 28, y + 24, b7, 12, MUTE, Paint.Align.LEFT, .12f);
+        if (bestT > 0) {
+            String bc = Coach.clockH(bestT) + " – " + Coach.clockH(bestT + 3 * 3600000L);
+            text(c, bc, 28, y + 54, bc8, 28, ACT, Paint.Align.LEFT, 0);
+            pt.setTypeface(bc8); pt.setTextSize(28); float bw = pt.measureText(bc);
+            String why = (bestF[4] < 30 ? "sec" : "pluie " + Math.round(bestF[4]) + " %") + " · vent " + Math.round(bestF[1]) + " km/h";
+            text(c, why, 28 + bw + 14, y + 53, b6, 15, k(0xFFB5C2CF), Paint.Align.LEFT, 0);
+        } else text(c, "plus assez de jour aujourd'hui", 28, y + 52, b6, 16, MUTE, Paint.Align.LEFT, 0);
+        // heure par heure
+        y += 80;
+        String[] hd = {"HEURE", "RESSENTI", "VENT", "PLUIE"};
+        float[] cx = {20, 120, 214, 360};
+        for (int i = 0; i < 4; i++) text(c, hd[i], cx[i], y + 14, b7, 11, MUTE, Paint.Align.LEFT, .12f);
+        y += 24;
+        float rh = 42;
+        int rows = (int) Math.max(4, Math.min(14, (H - FOOT - 8 - y) / rh));
+        for (int i = 0; i < rows; i++) {
+            long th = h0 + i * 3600000L;
+            double[] f = fc.at(th);
+            if (f == null) break;
+            float ry = y + i * rh;
+            boolean dark = set > 0 && (th >= set || th < set - 15 * 3600000L);
+            boolean inBest = bestT > 0 && th >= bestT && th < bestT + 3 * 3600000L;
+            if (inBest) { pf.setColor(SELBG); c.drawRect(0, ry, 480, ry + rh, pf); pf.setColor(ACT); c.drawRect(0, ry, 6, ry + rh, pf); }
+            pf.setColor(LINE); c.drawRect(12, ry + rh - 1, 468, ry + rh, pf);
+            int tc = dark ? MUTE : TXT;
+            text(c, Coach.clockH(th) + (dark ? " ☾" : ""), cx[0], ry + 29, bc7, 22, tc, Paint.Align.LEFT, 0);
+            double fe = Double.isNaN(f[6]) ? f[3] : f[6];
+            text(c, Math.round(fe) + "°", cx[1], ry + 29, bc8, 24, fe < 3 ? CYAN : tc, Paint.Align.LEFT, 0);
+            // flèche du vent (sens où il souffle) + vitesse / rafales
+            float ax = cx[2] + 10, ay = ry + rh / 2;
+            c.save(); c.rotate((float) f[0] + 180, ax, ay);
+            pf.setColor(tc); path.reset(); path.moveTo(ax, ay - 11); path.lineTo(ax + 7, ay + 2); path.lineTo(ax, ay - 1); path.lineTo(ax - 7, ay + 2); path.close(); c.drawPath(path, pf);
+            rf.set(ax - 1.8f, ay - 2, ax + 1.8f, ay + 11); c.drawRect(rf, pf);
+            c.restore();
+            text(c, Math.round(f[1]) + "", cx[2] + 28, ry + 29, bc7, 22, f[1] >= 30 ? ORANGE : f[1] >= 20 ? AMBER : tc, Paint.Align.LEFT, 0);
+            pt.setTypeface(bc7); pt.setTextSize(22); float vw = pt.measureText(Math.round(f[1]) + "");
+            text(c, "/" + Math.round(f[2]) + " " + Coach.card8(f[0]).replace("NORD", "N").replace("SUD", "S").replace("EST", "E").replace("OUEST", "O").replace("-", ""),
+                    cx[2] + 30 + vw, ry + 28, b6, 13, MUTE, Paint.Align.LEFT, 0);
+            // pluie : barre + %
+            float pw = 70 * (float) Math.min(1, f[4] / 100);
+            pf.setColor(LINE); rf.set(cx[3], ay - 4, cx[3] + 70, ay + 4); c.drawRoundRect(rf, 4, 4, pf);
+            if (pw > 2) { pf.setColor(f[4] >= 50 ? CYAN : alpha(CYAN, 120)); rf.set(cx[3], ay - 4, cx[3] + pw, ay + 4); c.drawRoundRect(rf, 4, 4, pf); }
+            text(c, Math.round(f[4]) + "%", 464, ry + 29, bc7, 18, f[4] >= 50 ? CYAN : MUTE, Paint.Align.RIGHT, 0);
+        }
+        long age = (now() - fc.fetchedAt()) / 60000;
+        if (fc.fetchedAt() > 0) text(c, "prévision Open-Meteo mise à jour il y a " + (age < 60 ? age + " min" : Coach.hm(age * 60)), 240, H - FOOT - 10, b6, 12, DIM, Paint.Align.CENTER, 0);
     }
 
     // ---------------------------------------------------------------- utilitaires

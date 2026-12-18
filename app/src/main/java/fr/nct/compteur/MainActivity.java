@@ -126,6 +126,8 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         if (md == 14) dash.demoAlertMenu();
         if (md == 16) { strava.demo(); dash.goHome(); dash.openStrava(); }
         if (md == 17) { dash.goHome(); dash.demoInfo(); }
+        if (md == 20) { wind.demo(); sim.state = "idle"; dash.onSample(sim.step()); dash.goHome(); dash.openMeteo(); }
+        if (md == 18 || md == 19) { wind.demo(); }
         if (md == 18 || md == 19) {
             sim.state = "idle"; strava.demo(); dash.demoFar = md == 19;
             dash.onSample(sim.step()); dash.goHome();
@@ -469,7 +471,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
     }
 
     @Override public float[] wind() {
-        if (sim != null) return new float[]{315, 22, 31, 8, 11};
+        if (sim != null) return new float[]{315, 22, 31, 8, 11, 6};
         return wind == null ? null : wind.now();
     }
 
