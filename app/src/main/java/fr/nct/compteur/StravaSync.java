@@ -51,6 +51,7 @@ public class StravaSync {
     public boolean connected() { return !p.getString("refresh", "").isEmpty(); }
     public String athlete() { return p.getString("athName", ""); }
     public String clientId() { return p.getString("cid", ""); }
+    public String secret() { return p.getString("secret", ""); }
 
     public void setCredentials(String cid, String secret) {
         p.edit().putString("cid", cid.trim()).putString("secret", secret.trim()).remove("refresh").remove("access").apply();

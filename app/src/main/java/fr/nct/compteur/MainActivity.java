@@ -263,8 +263,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
     @Override public StravaSync strava() { return strava; }
 
     @Override public void stravaOpen() {
-        if (!strava.configured()) { stravaSetup(); return; }
-        if (!strava.connected()) { stravaAuthorize(); return; }
+        if (!strava.connected()) { stravaSetup(); return; }   // codes à saisir ou à corriger, puis autorisation
         dash.openStrava();
     }
 
@@ -278,7 +277,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         final android.widget.EditText id = new android.widget.EditText(this);
         id.setHint("ID client"); id.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); id.setText(strava.clientId());
         final android.widget.EditText sec = new android.widget.EditText(this);
-        sec.setHint("Secret client"); sec.setSingleLine(true);
+        sec.setHint("Secret client"); sec.setSingleLine(true); sec.setText(strava.secret());
         sec.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
         box.addView(info); box.addView(id); box.addView(sec);
         new android.app.AlertDialog.Builder(this)
