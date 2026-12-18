@@ -1,0 +1,148 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>NCT accueils</title><style>
+@font-face{font-family:BC;src:url(fonts/bc-600.woff2);font-weight:600}
+@font-face{font-family:BC;src:url(fonts/bc-700.woff2);font-weight:700}
+@font-face{font-family:BC;src:url(fonts/bc-800.woff2);font-weight:800}
+@font-face{font-family:B;src:url(fonts/b-600.woff2);font-weight:600}
+@font-face{font-family:B;src:url(fonts/b-700.woff2);font-weight:700}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#2a2a2a;padding:80px 24px 24px;font-family:B;display:flex;gap:30px;width:2100px}
+.w{position:relative}
+.cap{position:absolute;left:0;top:-58px;font-family:BC;font-weight:800;color:#fff;font-size:28px;letter-spacing:1px}
+.cap span{display:block;font-family:B;font-weight:600;font-size:15px;color:#9aa8b6;letter-spacing:0;margin-top:2px}
+.s{width:480px;height:800px;color:#eef3f7;position:relative;overflow:hidden}
+.hd{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 18px}
+.hd img{height:24px}.hd .m{font-family:BC;font-weight:600;font-size:22px;opacity:.75}
+.go{margin:12px 14px 0;height:166px;border-radius:8px;padding:20px 24px;position:relative}
+.go .k{font-family:B;font-weight:700;font-size:14px;letter-spacing:2px;opacity:.7}
+.go .v{font-family:BC;font-weight:800;font-size:84px;line-height:.95;margin-top:6px}
+.go .sub{font-family:B;font-weight:700;font-size:15px;margin-top:4px;opacity:.7}
+.go .arr{position:absolute;right:24px;top:52px;font-family:BC;font-weight:800;font-size:70px}
+.sens{display:flex;margin:10px 14px 0;gap:10px}
+.sens div{flex:1;height:50px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-family:BC;font-weight:700;font-size:19px}
+.sens i{width:11px;height:11px;border-radius:50%;margin-right:9px;display:inline-block}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 14px 0}
+.tile{height:136px;border-radius:8px;padding:18px;position:relative}
+.tile .l{position:absolute;left:18px;bottom:16px;font-family:BC;font-weight:800;font-size:28px}
+.tile .x{position:absolute;right:16px;top:18px;font-family:B;font-weight:700;font-size:14px;text-align:right;line-height:1.3;opacity:.8}
+.wk{margin:12px 14px 0;padding-top:12px;display:flex;justify-content:space-between;font-family:BC;font-weight:700;font-size:20px}
+
+/* 1 carbone */
+.c1{background:#07090b;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.028) 0 3px,transparent 3px 6px),repeating-linear-gradient(-45deg,rgba(255,255,255,.028) 0 3px,transparent 3px 6px)}
+.c1 .hd{border-bottom:3px solid #e85022}
+.c1 .go{background:#f2f4f6;color:#07090b}
+.c1 .sens div,.c1 .tile{background:rgba(0,0,0,.72);border:1.5px solid #2b3440}
+.c1 .sens i{background:#f2f4f6}
+.c1 .tile.sel{border:3px solid #f2f4f6;padding:16.5px}
+.c1 .wk{border-top:1px solid #2b3440}
+/* 2 bleu nuit */
+.c2{background:#0a1730}
+.c2 .hd{border-bottom:1px solid #1d3157}
+.c2 .go{background:#ffffff;color:#0a1730}
+.c2 .sens div,.c2 .tile{background:#11234a;border:1.5px solid #1d3762}
+.c2 .sens i{background:#00e5c8}
+.c2 .tile.sel{border:3px solid #ffffff;padding:16.5px}
+.c2 .wk{border-top:1px solid #1d3157}
+/* 3 tuiles couleur */
+.c3{background:#050607}
+.c3 .go{background:#f2f4f6;color:#050607}
+.c3 .sens div{background:#0e1114;border:1.5px solid #22282f}
+.c3 .sens i{background:#00e5c8}
+.c3 .t1{background:#e85022;color:#fff}.c3 .t2{background:#00e5c8;color:#05080a}.c3 .t3{background:#f2f4f6;color:#05080a}.c3 .t4{background:#1c232b;color:#eef3f7}
+.c3 .tile.sel{outline:4px solid #fff;outline-offset:3px}
+.c3 .wk{border-top:1px solid #22282f}
+/* 4 accueil intelligent */
+.c4{background:#050607}
+.c4 .card{margin:10px 14px 0;border-radius:8px;border:1.5px solid #22282f;background:#0b0e11;position:relative}
+.c4 .k{font-family:B;font-weight:700;font-size:13px;letter-spacing:2px;color:#8a9bb0}
+.c4 .today{height:154px;padding:16px 18px;display:flex;gap:16px}
+.c4 .big{font-family:BC;font-weight:800;font-size:46px;line-height:1}
+.c4 .sm{font-family:B;font-weight:600;font-size:14px;color:#b5c2cf;margin-top:4px}
+.c4 .reco{height:284px;padding:16px 18px}
+.c4 .reco .nm{font-family:BC;font-weight:800;font-size:34px;margin-top:4px}
+.c4 .reco .dt{font-family:B;font-weight:600;font-size:15px;color:#b5c2cf;margin-top:2px}
+.c4 .score{position:absolute;right:18px;top:14px;text-align:right}
+.c4 .score b{font-family:BC;font-weight:800;font-size:54px;color:#9be36a;line-height:1}
+.c4 .score span{display:block;font-family:B;font-weight:700;font-size:11px;letter-spacing:1.5px;color:#8a9bb0}
+.c4 .gobtn{position:absolute;left:14px;right:14px;bottom:14px;height:76px;border-radius:8px;background:#f2f4f6;color:#050607;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-family:BC;font-weight:800;font-size:44px}
+.c4 .gobtn small{font-family:B;font-size:13px;font-weight:700;opacity:.6;letter-spacing:1px}
+.c4 .row2{display:flex;gap:10px;margin:10px 14px 0}
+.c4 .row2 div{flex:1;height:102px;border-radius:8px;border:1.5px solid #22282f;background:#0b0e11;padding:14px 16px;position:relative}
+.c4 .row2 b{position:absolute;left:16px;bottom:12px;font-family:BC;font-weight:800;font-size:24px}
+.c4 .row2 span{font-family:B;font-weight:700;font-size:13px;color:#8a9bb0}
+</style></head><body>
+
+<!-- 1 -->
+<div class="w"><div class="cap">1 · CARBONE<span>noir texturé, bouton blanc, liseré orange NCT</span></div><div class="s c1">
+  <div class="hd"><img src="logo-nct.png"><span class="m">18:42 · 87 %</span></div>
+  <div class="go"><div class="k">PARCOURS · BOUCLE DU PAYS D'AUGE · 62 KM</div><div class="v">ROULER</div><div class="sub">START ou appui ici</div><div class="arr">›</div></div>
+  <div class="sens"><div><i></i>PUISSANCE</div><div><i></i>CARDIO</div><div><i style="background:#ffb02e"></i>GPS…</div></div>
+  <div class="grid">
+    <div class="tile sel"><svg width="40" height="40" viewBox="0 0 40 40"><path d="M6 34c0-14 18-6 16-18 0-6 8-10 12-10" stroke="#e85022" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="6" cy="34" r="4" fill="#e85022"/><circle cx="34" cy="6" r="4" fill="#e85022"/></svg><div class="x">3 sur le<br>compteur</div><div class="l">PARCOURS</div></div>
+    <div class="tile"><svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="15" stroke="#eef3f7" stroke-width="4" fill="none"/><path d="M20 11v10l7 4" stroke="#eef3f7" stroke-width="4" fill="none" stroke-linecap="round"/></svg><div class="x">hier<br>58 km</div><div class="l">HISTORIQUE</div></div>
+    <div class="tile"><svg width="40" height="40" viewBox="0 0 40 40"><path d="M23 3 8 23h11l-2 14 15-20H21z" fill="#eef3f7"/></svg><div class="x">2 connectés</div><div class="l">CAPTEURS</div></div>
+    <div class="tile"><svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="7" stroke="#eef3f7" stroke-width="4" fill="none"/><path d="M20 3v6M20 31v6M3 20h6M31 20h6M8 8l4 4M28 28l4 4M8 32l4-4M28 12l4-4" stroke="#eef3f7" stroke-width="4" stroke-linecap="round"/></svg><div class="l">RÉGLAGES</div></div>
+  </div>
+  <div class="wk"><span style="color:#8a9bb0">CETTE SEMAINE</span><span>172 km · 6 h 05 · TSS 413</span></div>
+</div></div>
+
+<!-- 2 -->
+<div class="w"><div class="cap">2 · BLEU NUIT<span>fond bleu profond, bouton blanc, détails cyan</span></div><div class="s c2">
+  <div class="hd"><img src="logo-nct.png"><span class="m">18:42 · 87 %</span></div>
+  <div class="go"><div class="k">PARCOURS · BOUCLE DU PAYS D'AUGE · 62 KM</div><div class="v">ROULER</div><div class="sub">START ou appui ici</div><div class="arr">›</div></div>
+  <div class="sens"><div><i></i>PUISSANCE</div><div><i></i>CARDIO</div><div><i style="background:#ffb02e"></i>GPS…</div></div>
+  <div class="grid">
+    <div class="tile sel"><svg width="40" height="40" viewBox="0 0 40 40"><path d="M6 34c0-14 18-6 16-18 0-6 8-10 12-10" stroke="#00e5c8" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="6" cy="34" r="4" fill="#00e5c8"/><circle cx="34" cy="6" r="4" fill="#00e5c8"/></svg><div class="x">3 sur le<br>compteur</div><div class="l">PARCOURS</div></div>
+    <div class="tile"><svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="15" stroke="#eef3f7" stroke-width="4" fill="none"/><path d="M20 11v10l7 4" stroke="#eef3f7" stroke-width="4" fill="none" stroke-linecap="round"/></svg><div class="x">hier<br>58 km</div><div class="l">HISTORIQUE</div></div>
+    <div class="tile"><svg width="40" height="40" viewBox="0 0 40 40"><path d="M23 3 8 23h11l-2 14 15-20H21z" fill="#eef3f7"/></svg><div class="x">2 connectés</div><div class="l">CAPTEURS</div></div>
+    <div class="tile"><svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="7" stroke="#eef3f7" stroke-width="4" fill="none"/><path d="M20 3v6M20 31v6M3 20h6M31 20h6M8 8l4 4M28 28l4 4M8 32l4-4M28 12l4-4" stroke="#eef3f7" stroke-width="4" stroke-linecap="round"/></svg><div class="l">RÉGLAGES</div></div>
+  </div>
+  <div class="wk"><span style="color:#8aa3c8">CETTE SEMAINE</span><span>172 km · 6 h 05 · TSS 413</span></div>
+</div></div>
+
+<!-- 3 -->
+<div class="w"><div class="cap">3 · TUILES COULEUR<span>chaque fonction a sa couleur pleine, effet « plein la vue »</span></div><div class="s c3">
+  <div class="hd"><img src="logo-nct.png"><span class="m">18:42 · 87 %</span></div>
+  <div class="go"><div class="k">PARCOURS · BOUCLE DU PAYS D'AUGE · 62 KM</div><div class="v">ROULER</div><div class="sub">START ou appui ici</div><div class="arr">›</div></div>
+  <div class="sens"><div><i></i>PUISSANCE</div><div><i></i>CARDIO</div><div><i style="background:#ffb02e"></i>GPS…</div></div>
+  <div class="grid">
+    <div class="tile t1 sel"><svg width="40" height="40" viewBox="0 0 40 40"><path d="M6 34c0-14 18-6 16-18 0-6 8-10 12-10" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="6" cy="34" r="4" fill="#fff"/><circle cx="34" cy="6" r="4" fill="#fff"/></svg><div class="x">3 sur le<br>compteur</div><div class="l">PARCOURS</div></div>
+    <div class="tile t2"><svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="15" stroke="#05080a" stroke-width="4" fill="none"/><path d="M20 11v10l7 4" stroke="#05080a" stroke-width="4" fill="none" stroke-linecap="round"/></svg><div class="x">hier<br>58 km</div><div class="l">HISTORIQUE</div></div>
+    <div class="tile t3"><svg width="40" height="40" viewBox="0 0 40 40"><path d="M23 3 8 23h11l-2 14 15-20H21z" fill="#05080a"/></svg><div class="x">2 connectés</div><div class="l">CAPTEURS</div></div>
+    <div class="tile t4"><svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="7" stroke="#eef3f7" stroke-width="4" fill="none"/><path d="M20 3v6M20 31v6M3 20h6M31 20h6M8 8l4 4M28 28l4 4M8 32l4-4M28 12l4-4" stroke="#eef3f7" stroke-width="4" stroke-linecap="round"/></svg><div class="l">RÉGLAGES</div></div>
+  </div>
+  <div class="wk"><span style="color:#8a9bb0">CETTE SEMAINE</span><span>172 km · 6 h 05 · TSS 413</span></div>
+</div></div>
+
+<!-- 4 -->
+<div class="w"><div class="cap">4 · ACCUEIL INTELLIGENT<span>l'écran te dit quoi rouler aujourd'hui : météo, vent, sortie conseillée</span></div><div class="s c4">
+  <div class="hd"><img src="logo-nct.png"><span class="m">18:42 · 87 %</span></div>
+  <div class="card today">
+    <svg width="122" height="122" viewBox="0 0 122 122" style="flex:none">
+      <circle cx="61" cy="61" r="52" fill="none" stroke="#22282f" stroke-width="10"/>
+      <text x="61" y="20" fill="#e85022" font-family="BC" font-weight="800" font-size="14" text-anchor="middle">N</text>
+      <g transform="rotate(135 61 61)"><path d="M61 22 L72 52 L61 46 L50 52 Z" fill="#eef3f7"/><rect x="58" y="46" width="6" height="46" fill="#eef3f7"/></g>
+      <text x="61" y="72" fill="#eef3f7" font-family="BC" font-weight="800" font-size="30" text-anchor="middle" style="paint-order:stroke" stroke="#0b0e11" stroke-width="6">22</text>
+      <text x="61" y="90" fill="#8a9bb0" font-family="BC" font-weight="700" font-size="12" text-anchor="middle">KM/H</text>
+    </svg>
+    <div style="padding-top:6px">
+      <div class="k">AUJOURD'HUI</div>
+      <div class="big">6 °C · sec</div>
+      <div class="sm">vent de nord-ouest, rafales 31</div>
+      <div class="sm" style="color:#e85022;font-family:BC;font-weight:700;font-size:19px;margin-top:10px">NUIT DANS 2 H 18</div>
+    </div>
+  </div>
+  <div class="card reco">
+    <div class="k">SORTIE CONSEILLÉE</div>
+    <div class="score"><b>82</b><span>NOTE VENT</span></div>
+    <div class="nm">CAFÉ LISIEUX</div>
+    <div class="dt">31,5 km · D+ 280 m · aller face, retour dos</div>
+    <svg width="440" height="86" viewBox="0 0 440 86" style="margin-top:6px"><path d="M20 70 C60 20 120 64 160 30 S250 12 300 40 S380 74 420 26" stroke="#e85022" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="20" cy="70" r="7" fill="#00e5c8"/></svg>
+    <div class="gobtn">ROULER <small>RETOUR AVANT LA NUIT · START</small></div>
+  </div>
+  <div class="row2">
+    <div><span>3 PARCOURS</span><b>PARCOURS</b></div>
+    <div><span>172 KM · TSS 413</span><b>HISTORIQUE</b></div>
+    <div><span>2 CONNECTÉS</span><b>RÉGLAGES</b></div>
+  </div>
+</div></div>
+</body></html>
