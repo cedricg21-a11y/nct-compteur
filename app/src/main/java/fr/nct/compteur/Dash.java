@@ -2932,7 +2932,7 @@ public class Dash extends View {
             c.restore();
             text(c, Math.round(f[1]) + "", cx[2] + 28, ry + 29, bc7, 22, f[1] >= 30 ? ORANGE : f[1] >= 20 ? AMBER : tc, Paint.Align.LEFT, 0);
             pt.setTypeface(bc7); pt.setTextSize(22); float vw = pt.measureText(Math.round(f[1]) + "");
-            text(c, "/" + Math.round(f[2]) + " " + Coach.card8(f[0]).replace("NORD", "N").replace("SUD", "S").replace("EST", "E").replace("OUEST", "O").replace("-", ""),
+            text(c, "/" + Math.round(f[2]) + " " + new String[]{"N", "NE", "E", "SE", "S", "SO", "O", "NO"}[(int) Math.round(((f[0] % 360) + 360) % 360 / 45) % 8],
                     cx[2] + 30 + vw, ry + 28, b6, 13, MUTE, Paint.Align.LEFT, 0);
             // pluie : barre + %
             float pw = 70 * (float) Math.min(1, f[4] / 100);
