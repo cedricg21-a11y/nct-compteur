@@ -154,9 +154,22 @@ public class StravaSync {
         InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
         StringBuilder sb = new StringBuilder();
         if (in != null) try (BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8"))) { String l; while ((l = r.readLine()) != null) sb.append(l).append('\n'); }
-        if (code == 401) throw new Exception("accès refusé par Strava (reconnecte-toi)");
-        if (code == 429) throw new Exception("trop de requêtes, réessaie dans 15 min");
-        if (code >= 400) throw new Exception("erreur Strava " + code);
+        if (code >= 400) {
+            // détail renvoyé par Strava, ex. {"message":"Bad Request","errors":[{"resource":"Application","field":"client_secret","code":"invalid"}]}
+            String det = "";
+            try {
+                JSONObject e = new JSONObject(sb.toString());
+                det = e.optString("message", "");
+                JSONArray er = e.optJSONArray("errors");
+                if (er != null) for (int i = 0; i < er.length(); i++) {
+                    JSONObject x = er.optJSONObject(i);
+                    if (x != null) det += " · " + x.optString("field", x.optString("resource", "")) + " " + x.optString("code", "");
+                }
+            } catch (Exception ignored) {}
+            Log.w(TAG, "HTTP " + code + " " + sb);
+            if (code == 429) throw new Exception("trop de requêtes, réessaie dans 15 min");
+            throw new Exception("Strava " + code + (det.isEmpty() ? "" : " : " + det));
+        }
         return sb.toString();
     }
 
