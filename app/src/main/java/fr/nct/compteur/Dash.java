@@ -64,6 +64,10 @@ public class Dash extends View {
         void setBrightness(int pct);
         void quitApp();
         void setLight(boolean light);   // thème clair / sombre (mémorisé)
+        void alertBeep(boolean critical);
+        Wind forecast();
+        android.content.SharedPreferences alertPrefs();
+        int[] sensorBat();
     }
 
     // ---------------------------------------------------------------- menus
@@ -72,12 +76,17 @@ public class Dash extends View {
     private int backMode = M_DASH, homeSel = 0, histSel = 0;
     private boolean mapExplore;
     private java.util.List<org.json.JSONObject> rides = new java.util.ArrayList<>();
-    static final String[] MENU = {"CAPTEURS", "PROFIL", "SORTIE", "ÉCRAN ET SONS", "CONNEXIONS", "BOUTONS", "QUITTER"};
+    static final String[] MENU = {"CAPTEURS", "PROFIL", "SORTIE", "ALERTES", "ÉCRAN ET SONS", "CONNEXIONS", "BOUTONS", "QUITTER"};
     static final String[][] SUB = {
             {"PAUSE AUTOMATIQUE"},
             {"LUMINOSITÉ", "THÈME", "ALERTES RADAR"},
-            {"WI-FI", "BLUETOOTH", "PARAMÈTRES ANDROID"}};
-    static final String[] SUBT = {"SORTIE", "ÉCRAN ET SONS", "CONNEXIONS"};
+            {"WI-FI", "BLUETOOTH", "PARAMÈTRES ANDROID"},
+            {"SÉCURITÉ", "ÉNERGIE", "MANGER / BOIRE", "VENT", "MATÉRIEL", "FORME ET RECORDS", "BRIEFING AU DÉPART", "SON DES ALERTES", "PORTION À MANGER", "TAILLE DU BIDON"}};
+    static final String[] SUBT = {"SORTIE", "ÉCRAN ET SONS", "CONNEXIONS", "ALERTES"};
+    static final String[] SUBD3 = {"nuit, pluie, verglas, capteur perdu", "réservoir bas, départ trop rapide, dérive FC",
+            "rappels avec validation, suivi du retard", "retour vent de face, demi-tour, vent qui forcit", "batteries compteur et capteurs",
+            "records de puissance de l'année", "forme, vent, lumière, météo", "aucun / critiques seulement / toutes",
+            "quantité validée par « c'est fait »", "un quart de bidon par rappel"};
     static final int M_SUB = 6;
     private int subId = 0, menuSel = 0;
     static final int[] BRIGHT = {-1, 5, 15, 30, 50, 75, 100};
@@ -138,7 +147,9 @@ public class Dash extends View {
 
     private void homeOk(int i) {
         switch (i) {
-            case 0: mode = M_DASH; showPageNow(0); if (state.equals("idle")) host.startStop(); break;
+            case 0:
+                if (state.equals("idle") && coach.on("brief")) { openBrief(); break; }
+                mode = M_DASH; showPageNow(0); if (state.equals("idle")) host.startStop(); break;
             case 2: mode = M_HIST; histSel = 0; rides = host.rides(); break;
             case 5: backMode = M_HOME; sensFromHome = true; openMode(M_SENS); break;
             case 6: openMenu(); break;
@@ -159,10 +170,11 @@ public class Dash extends View {
             case 0: openMode(M_SENS); break;
             case 1: mode = M_PROF; profSel = 0; profEdit = false; break;
             case 2: mode = M_SUB; subId = 0; sel = 0; break;
-            case 3: mode = M_SUB; subId = 1; sel = 0; break;
-            case 4: mode = M_SUB; subId = 2; sel = 0; break;
-            case 5: mode = M_DASH; startLearn(); break;
-            case 6: if (state.equals("idle")) host.quitApp(); else toast("SORTIE EN COURS", AMBER); break;
+            case 3: mode = M_SUB; subId = 3; sel = 0; break;
+            case 4: mode = M_SUB; subId = 1; sel = 0; break;
+            case 5: mode = M_SUB; subId = 2; sel = 0; break;
+            case 6: mode = M_DASH; startLearn(); break;
+            case 7: if (state.equals("idle")) host.quitApp(); else toast("SORTIE EN COURS", AMBER); break;
             default: mode = backMode;
         }
     }
@@ -170,6 +182,11 @@ public class Dash extends View {
     private void subOk(int id, int i) {
         if (id == 0) {
             host.setAutoPause(!host.autoPause());
+        } else if (id == 3) {
+            if (i < 7) coach.toggle(Coach.FAM[i]);
+            else if (i == 7) { coach.cycleSound(); if (coach.sound() > 0) host.alertBeep(true); }
+            else if (i == 8) coach.cyclePortion();
+            else coach.cycleBidon();
         } else if (id == 1) {
             if (i == 0) {
                 int curB = host.brightness(), k = 0;
@@ -188,6 +205,12 @@ public class Dash extends View {
     /** valeur affichée à droite d'une ligne de sous-menu */
     private String subChip(int id, int i) {
         if (id == 0) return host.autoPause() ? "ACTIVÉE" : "DÉSACTIVÉE";
+        if (id == 3) {
+            if (i < 7) return coach.on(Coach.FAM[i]) ? "ACTIVÉ" : "DÉSACTIVÉ";
+            if (i == 7) return new String[]{"AUCUN", "CRITIQUES", "TOUTES"}[coach.sound()];
+            if (i == 8) return coach.portionG() + " G";
+            return coach.bidonMl() + " ML";
+        }
         if (id == 1) {
             if (i == 0) { int b = host.brightness(); return b < 0 ? "AUTO" : b + " %"; }
             if (i == 1) return LIGHT ? "CLAIR" : "SOMBRE";
@@ -251,6 +274,10 @@ public class Dash extends View {
     static final int P_MAP = 1;
 
     private final Host host;
+    Coach coach;
+    private Coach.Brief brief;
+    private boolean ravito;
+    static final int M_BRIEF = 7;
     final Metrics m = new Metrics();
     private Ride.Sample s = new Ride.Sample();
     private String state = "idle";
@@ -297,6 +324,7 @@ public class Dash extends View {
         b6 = tf(c, "b-600"); b7 = tf(c, "b-700");
         logo = bmp(c, "logo.png"); logoNct = bmp(c, "logo-nct.png");
         logoFilter();
+        coach = new Coach(h.alertPrefs());
         ps.setStyle(Paint.Style.STROKE);
         arcGrad = new LinearGradient(60, 0, 420, 0, new int[]{CYAN, k(0xFF9BE36A), AMBER, ORANGE}, new float[]{0, .55f, .75f, 1}, Shader.TileMode.CLAMP);
         buildIcons();
@@ -339,6 +367,11 @@ public class Dash extends View {
         if (state.equals("auto") && !pauseMenu && !autoMenuShown && now() - autoSince > 60000) { pauseMenu = true; pauseSel = 0; autoMenuShown = true; }
         if (!state.equals("auto")) autoMenuShown = false;
         radarCheck();
+        if (!quiet) {
+            coach.tick(x, m, state, host.wind(), host.forecast(), host.sensorBat());
+            Coach.Alert na = coach.current();
+            if (coach.takeNewShown() && na != null && coach.wantsSound(na)) host.alertBeep(na.critical || na.ask);
+        }
         m.push(x.p, x.hr, x.cad, x.spd, x.alt, x.dist, state.equals("rec"));
         double p3 = m.p3();
         set("pwr", p3); set("wkg", p3 / m.weight); set("pftp", 100 * p3 / m.ftp);
@@ -386,7 +419,13 @@ public class Dash extends View {
 
     public void button(String b) {
         if (learnStep >= 0) return;
-        if (summary) { summary = false; goHome(); return; }
+        if (summary) { summary = false; afterSummary(); return; }
+        if (ravito) { ravito = false; goHome(); return; }
+        if (mode == M_BRIEF) { briefButton(b); invalidate(); return; }
+        Coach.Alert al = coach.current();
+        if (al != null && (al.ask || al.critical) && mode == M_DASH && !pauseMenu && (b.equals("startstop") || b.equals("lap"))) {
+            coach.answer(b.equals("startstop") && (al.ask || al.critical)); invalidate(); return;
+        }
         if (pauseMenu && (state.equals("pause") || state.equals("auto"))) { pauseButton(b); return; }
         pauseMenu = false;
         if (mode != M_DASH) { menuButton(b); return; }
@@ -430,7 +469,7 @@ public class Dash extends View {
             default:
                 if (now() - delArmed < 4000) {
                     pauseMenu = false; delArmed = 0;
-                    host.discardRide(); m.reset(); lastZone = -1; goHome();
+                    host.discardRide(); m.reset(); coach.reset(); lastZone = -1; goHome();
                     toast("SORTIE SUPPRIMÉE", ORANGE);
                 } else delArmed = now();
         }
@@ -481,6 +520,7 @@ public class Dash extends View {
                             r.put("dplus", m.dplus); r.put("np", m.np()); r.put("tss", m.tss()); r.put("kj", m.kj); r.put("spd", m.spdAvg());
                             if (m.dist > 100 || s.elapsed > 60) host.saveRide(r);
                         } catch (Exception ignored) {}
+                        coach.finish(m);
                         String f = host.finishRide();
                         sumFile = f != null && !f.isEmpty() ? f : null;
                         summary = true;
@@ -556,7 +596,15 @@ public class Dash extends View {
                 if (y > H - 64) { learnStep = -1; host.setLearning(false); toast("CONFIGURATION ANNULÉE", AMBER); invalidate(); }
                 return true;
             }
-            if (summary) { summary = false; goHome(); return true; }
+            if (summary) { summary = false; afterSummary(); return true; }
+            if (ravito) { ravito = false; goHome(); return true; }
+            if (mode == M_BRIEF) { if (y > H - 64) briefButton(x < 240 ? "lap" : "startstop"); invalidate(); return true; }
+            Coach.Alert al = coach.current();
+            if (al != null && mode == M_DASH && !pauseMenu && y >= 52 && y <= alertB) {
+                if (al.ask) { if (y >= alertBtnT) coach.answer(x >= 240); }
+                else coach.answer(al.critical);
+                invalidate(); return true;
+            }
             if (pauseMenu && (state.equals("pause") || state.equals("auto"))) { pauseTap(x, y); return true; }
             if (now() < confirmUntil) {
                 if (y > H - 64) button(x < 240 ? "startstop" : "lap");
@@ -1134,6 +1182,7 @@ public class Dash extends View {
 
         drawFooter(c);
         if (mode == M_DASH && !summary) drawRadar(c, n);
+        if (mode == M_DASH && !summary && !pauseMenu && learnStep < 0) drawAlert(c, n);
         if (mode != M_DASH) drawMenus(c, n);
         if (pauseMenu && (state.equals("pause") || state.equals("auto"))) drawPauseMenu(c, n);
         else if (pauseMenu) pauseMenu = false;
@@ -1213,6 +1262,7 @@ public class Dash extends View {
             text(c, "TOUR  menu", 354, y + 32, bc7, 20, TXT, Paint.Align.CENTER, .06f);
         }
         if (summary) { drawSummary(c); return; }
+        if (ravito) { drawRavito(c); return; }
         // toast
         if (toastTxt != null) {
             long e = n - toastT;
@@ -1311,7 +1361,9 @@ public class Dash extends View {
 
     private static final float ROW0 = 96, ROWH = 62;
 
-    private void panelHeader(Canvas c, String title, String hint) {
+    private void panelHeader(Canvas c, String title, String hint) { panelHeader(c, title, "‹  RETOUR", hint); }
+
+    private void panelHeader(Canvas c, String title, String left, String hint) {
         c.drawColor(BG);
         drawGlowStatic(c);
         if (logoNct != null) {
@@ -1323,7 +1375,7 @@ public class Dash extends View {
         pf.setColor(LINE); c.drawRect(0, 51, 480, 52, pf);
         pf.setColor(k(0xE6090E14)); c.drawRect(0, H - 64, 480, H, pf);
         pf.setColor(LINE); c.drawRect(0, H - 64, 480, H - 63, pf);
-        footBtns(c, "‹  RETOUR", hint);
+        footBtns(c, left, hint);
     }
 
     /** deux boutons tactiles en bas d'écran : gauche = retour (TOUR), droite = action (START) */
@@ -1490,17 +1542,19 @@ public class Dash extends View {
 
     private void drawMenus(Canvas c, long n) {
         if (mode == M_HOME) { drawHome(c, n); return; }
+        if (mode == M_BRIEF) { drawBrief(c); return; }
         if (mode == M_HIST) { drawHistory(c, n); return; }
         if (mode == M_MENU) {
             panelHeader(c, "MENU", "VALIDER  ›");
             text(c, "NCT Compteur v" + version, 240, H - 72, b6, 12, DIM, Paint.Align.CENTER, 0);
-            for (int i = 0; i < MENU.length; i++) row(c, i, i == sel, MENU[i], null, i >= 2 && i <= 4 ? "›" : null, k(0xFF2A3A4C));
+            for (int i = 0; i < MENU.length; i++) row(c, i, i == sel, MENU[i], null, i >= 2 && i <= 5 ? "›" : null, k(0xFF2A3A4C));
         } else if (mode == M_SUB) {
             panelHeader(c, SUBT[subId], subId == 2 ? "OUVRIR  ›" : "CHANGER  ›");
             for (int i = 0; i < SUB[subId].length; i++) {
                 String ch = subChip(subId, i);
                 boolean off = ch.contains("COUP") || ch.contains("DÉSACT") || ch.equals("VEILLE ACTIVE");
-                row(c, i, i == sel, SUB[subId][i], null, ch, ch.equals("›") ? k(0xFF2A3A4C) : off ? MUTE : CYAN);
+                if (subId == 3) rowD(c, i, i == sel, SUB[subId][i], SUBD3[i], ch, off ? MUTE : i == 7 && ch.equals("AUCUN") ? MUTE : CYAN);
+                else row(c, i, i == sel, SUB[subId][i], null, ch, ch.equals("›") ? k(0xFF2A3A4C) : off ? MUTE : CYAN);
             }
         } else if (mode == M_SENS) {
             if (n - sensRefresh > 1000) { sensCache = host.sensorList(); sensRefresh = n; if (sel >= sensCache.size()) sel = Math.max(0, sensCache.size() - 1); }
@@ -1587,6 +1641,297 @@ public class Dash extends View {
         }
         invalidate();
     }
+
+    // ================================================================= alertes intelligentes
+
+    private float alertB = 0, alertBtnT = 9999;
+
+    int roleCol(int r) { return r == 0 ? ORANGE : r == 1 ? AMBER : r == 2 ? CYAN : r == 3 ? k(0xFF8A9BB0) : k(0xFF9BE36A); }
+
+    /** découpe un texte en lignes qui tiennent dans maxW */
+    private java.util.List<String> wrap(String str, Typeface tf, float size, float maxW) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (str == null || str.isEmpty()) return out;
+        pt.setTypeface(tf); pt.setTextSize(size); pt.setLetterSpacing(0);
+        StringBuilder line = new StringBuilder();
+        for (String w : str.split(" ")) {
+            String t = line.length() == 0 ? w : line + " " + w;
+            if (pt.measureText(t) > maxW && line.length() > 0) { out.add(line.toString()); line = new StringBuilder(w); }
+            else { line.setLength(0); line.append(t); }
+        }
+        if (line.length() > 0) out.add(line.toString());
+        return out;
+    }
+
+    /** taille de police qui fait tenir le texte sur une ligne */
+    private float fit(String str, Typeface tf, float size, float maxW, float min) {
+        pt.setTypeface(tf); pt.setLetterSpacing(.02f);
+        while (size > min) { pt.setTextSize(size); if (pt.measureText(str) <= maxW) break; size -= 1; }
+        return size;
+    }
+
+    private void alertIcon(Canvas c, String id, float cx, float cy, int fg) {
+        pf.setColor(fg); ps.setColor(fg); ps.setStrokeWidth(3.2f); ps.setStrokeCap(Paint.Cap.ROUND); ps.setStrokeJoin(Paint.Join.ROUND);
+        if (id.equals("night") || id.equals("dark")) {
+            c.drawCircle(cx - 2, cy, 15, pf);
+            int bgc = pf.getColor(); pf.setColor(curRoleCol); c.drawCircle(cx + 7, cy - 6, 13, pf); pf.setColor(bgc);
+        } else if (id.equals("food")) {
+            c.drawLine(cx - 8, cy - 15, cx - 8, cy + 15, ps);
+            c.drawLine(cx - 13, cy - 15, cx - 13, cy - 4, ps); c.drawLine(cx - 3, cy - 15, cx - 3, cy - 4, ps);
+            rf.set(cx - 13, cy - 10, cx - 3, cy - 1); c.drawArc(rf, 0, 180, false, ps);
+            path.reset(); path.moveTo(cx + 9, cy + 15); path.lineTo(cx + 9, cy - 15); path.cubicTo(cx + 2, cy - 10, cx + 2, cy, cx + 9, cy + 1);
+            c.drawPath(path, ps);
+        } else if (id.equals("drink")) {
+            path.reset(); path.moveTo(cx, cy - 16); path.cubicTo(cx + 6, cy - 6, cx + 12, cy, cx + 12, cy + 5);
+            path.cubicTo(cx + 12, cy + 12, cx + 6, cy + 17, cx, cy + 17); path.cubicTo(cx - 6, cy + 17, cx - 12, cy + 12, cx - 12, cy + 5);
+            path.cubicTo(cx - 12, cy, cx - 6, cy - 6, cx, cy - 16); path.close(); c.drawPath(path, pf);
+        } else if (id.equals("wbal") || id.equals("fast") || id.equals("drift")) {
+            c.save(); c.translate(cx - 15, cy - 16); c.scale(1.3f, 1.3f); c.drawPath(icBolt, pf); c.restore();
+        } else if (id.startsWith("uturn") || id.equals("headret") || id.equals("windchg")) {
+            c.drawLine(cx, cy - 14, cx, cy + 13, ps); c.drawLine(cx - 10, cy + 3, cx, cy + 13, ps); c.drawLine(cx + 10, cy + 3, cx, cy + 13, ps);
+        } else if (id.equals("rain")) {
+            c.drawCircle(cx - 6, cy - 3, 8, pf); c.drawCircle(cx + 5, cy - 6, 10, pf); rf.set(cx - 15, cy - 3, cx + 15, cy + 5); c.drawRoundRect(rf, 4, 4, pf);
+            ps.setStrokeWidth(2.6f); for (int i = -1; i <= 1; i++) c.drawLine(cx + i * 8, cy + 9, cx + i * 8 - 3, cy + 16, ps);
+        } else if (id.equals("ice")) {
+            for (int i = 0; i < 3; i++) { double a = Math.PI * i / 3; float dx = (float) (15 * Math.cos(a)), dy = (float) (15 * Math.sin(a)); c.drawLine(cx - dx, cy - dy, cx + dx, cy + dy, ps); }
+        } else if (id.startsWith("bat") || id.startsWith("sbat")) {
+            ps.setStrokeWidth(2.6f); rf.set(cx - 15, cy - 8, cx + 11, cy + 8); c.drawRoundRect(rf, 3, 3, ps);
+            rf.set(cx + 12, cy - 3, cx + 15, cy + 3); c.drawRect(rf, pf); rf.set(cx - 11, cy - 4, cx - 5, cy + 4); c.drawRect(rf, pf);
+        } else if (id.startsWith("rec")) {
+            path.reset();
+            for (int i = 0; i < 10; i++) { double a = -Math.PI / 2 + i * Math.PI / 5; float r = i % 2 == 0 ? 16 : 7;
+                float x = cx + (float) (r * Math.cos(a)), y = cy + 1 + (float) (r * Math.sin(a)); if (i == 0) path.moveTo(x, y); else path.lineTo(x, y); }
+            path.close(); c.drawPath(path, pf);
+        } else {
+            text(c, "!", cx, cy + 13, bc8, 38, fg, Paint.Align.CENTER, 0);
+        }
+        ps.setStrokeCap(Paint.Cap.BUTT); ps.setStrokeJoin(Paint.Join.MITER);
+    }
+    private int curRoleCol;
+
+    private void drawAlert(Canvas c, long n) {
+        Coach.Alert a = coach.current();
+        if (a == null) { alertB = 0; alertBtnT = 9999; return; }
+        int col = roleCol(a.role); curRoleCol = col;
+        float l = 10, r = 470, t = 52, tx = 102, tw = r - 16 - tx;
+        float k0 = Math.min(1, (n - a.shownAt) / 220f); k0 = 1 - (1 - k0) * (1 - k0);
+        // mise en page
+        float titleS = fit(a.title, bc8, a.critical ? 42 : 34, tw - (a.critical && !a.ask ? 0 : 0), 24);
+        java.util.List<String> tl = wrap(a.title, bc8, titleS, tw);
+        if (tl.size() > 1 && titleS > 30) { titleS = Math.max(24, titleS); }
+        java.util.List<String> dl = new java.util.ArrayList<>();
+        dl.addAll(wrap(a.d1, b6, 16, tw)); dl.addAll(wrap(a.d2, b6, 16, tw));
+        float y = t + 16 + 14;                         // kicker
+        float ty = y + 8 + titleS * 0.9f;               // titre (1re ligne)
+        float h = ty - t + (tl.size() - 1) * titleS * 1.0f;
+        h += 8 + dl.size() * 21;
+        boolean chips = !a.ask && (a.chip1 != null || a.chip2 != null);
+        if (chips) h += 40;
+        if (a.defBig != null) h += 62;
+        if (a.gauge >= 0) h += 40;
+        if (a.ask) h += 64;
+        h += 16;
+        float b = t + h;
+        float slide = (1 - k0) * -24;
+        c.save(); c.translate(0, slide);
+        // ombre + carte
+        pf.setColor(alpha(BG2, 200)); rf.set(l - 6, t - 6, r + 6, b + 6); c.drawRoundRect(rf, 22, 22, pf);
+        pf.setShader(new RadialGradient(240, (t + b) / 2, 300, alpha(col, LIGHT ? 40 : 60), 0x00000000, Shader.TileMode.CLAMP));
+        c.drawRect(0, t - 40, 480, b + 60, pf); pf.setShader(null);
+        pf.setColor(TILE); rf.set(l, t, r, b); c.drawRoundRect(rf, 16, 16, pf);
+        ps.setColor(col); ps.setStrokeWidth(2); rf.set(l + 1, t + 1, r - 1, b - 1); c.drawRoundRect(rf, 15, 15, ps);
+        // icône
+        pf.setColor(col); c.drawCircle(46, t + 48, 30, pf);
+        int fg = (a.role == 0 || LIGHT) ? 0xFFFFFFFF : 0xFF06090D;
+        alertIcon(c, a.id, 46, t + 48, fg);
+        // textes
+        text(c, a.kicker, tx, y, b7, 12, col, Paint.Align.LEFT, .2f);
+        if (a.critical && !a.ask) text(c, "TOUR · OK", r - 16, y, bc7, 14, MUTE, Paint.Align.RIGHT, .1f);
+        float yy = ty;
+        for (String ln : tl) { text(c, ln, tx, yy, bc8, titleS, TXT, Paint.Align.LEFT, .02f); yy += titleS; }
+        yy += 8 - titleS + 21;
+        for (String ln : dl) { text(c, ln, tx, yy, b6, 16, k(0xFFB5C2CF), Paint.Align.LEFT, 0); yy += 21; }
+        yy -= 21;
+        if (chips) {
+            float cx = tx; yy += 14;
+            String[] cs = {a.chip1, a.chip2};
+            for (int i = 0; i < 2; i++) {
+                if (cs[i] == null) continue;
+                pt.setTypeface(bc7); pt.setTextSize(15); pt.setLetterSpacing(.06f);
+                float w = pt.measureText(cs[i]) + 22;
+                pf.setColor(i == 0 ? col : k(0xFF1A2532)); rf.set(cx, yy, cx + w, yy + 28); c.drawRoundRect(rf, 14, 14, pf);
+                text(c, cs[i], cx + w / 2, yy + 19, bc7, 15, i == 0 ? (a.role == 0 || LIGHT ? 0xFFFFFFFF : 0xFF06090D) : TXT, Paint.Align.CENTER, .06f);
+                cx += w + 8;
+            }
+            yy += 28;
+        }
+        float bx = tx;
+        if (a.defBig != null) {
+            yy += 12;
+            int oc = k(0xFFE85022);
+            pf.setColor(alpha(oc, 36)); rf.set(bx, yy, r - 16, yy + 48); c.drawRoundRect(rf, 10, 10, pf);
+            ps.setColor(alpha(oc, 130)); ps.setStrokeWidth(1); c.drawRoundRect(rf, 10, 10, ps);
+            text(c, a.defBig, bx + 12, yy + 33, bc8, 24, k(0xFFFF7A2E), Paint.Align.LEFT, 0);
+            pt.setTypeface(bc8); pt.setTextSize(24); float dw = pt.measureText(a.defBig) + 24;
+            java.util.List<String> dd = wrap(a.defTxt, b6, 13, r - 16 - bx - dw - 10);
+            float dy = yy + (dd.size() > 1 ? 21 : 29);
+            for (String ln : dd) { text(c, ln, bx + dw, dy, b6, 13, LIGHT ? k(0xFF3A4654) : 0xFFE9C3B6, Paint.Align.LEFT, 0); dy += 16; }
+            yy += 50;
+        }
+        if (a.gauge >= 0) {
+            yy += 12;
+            pf.setColor(k(0xFF1A2532)); rf.set(bx, yy, r - 16, yy + 10); c.drawRoundRect(rf, 5, 5, pf);
+            pf.setColor(roleCol(a.gaugeRole)); rf.set(bx, yy, bx + Math.max(10, (r - 16 - bx) * a.gauge / 100f), yy + 10); c.drawRoundRect(rf, 5, 5, pf);
+            text(c, a.gaugeLbl, bx, yy + 28, bc7, 13, MUTE, Paint.Align.LEFT, .06f);
+            text(c, a.gaugeVal, r - 16, yy + 28, bc7, 13, a.gaugeRole == 0 ? ORANGE : TXT, Paint.Align.RIGHT, .06f);
+            yy += 28;
+        }
+        alertBtnT = 9999;
+        if (a.ask) {
+            float bt = b - 16 - 48;
+            alertBtnT = bt + slide;
+            float mid = (bx + r - 16) / 2;
+            pf.setColor(k(0xFF1A2532)); rf.set(bx, bt, mid - 5, bt + 48); c.drawRoundRect(rf, 12, 12, pf);
+            ps.setColor(k(0xFF2A3746)); ps.setStrokeWidth(1.5f); c.drawRoundRect(rf, 12, 12, ps);
+            text(c, "PAS ENCORE", (bx + mid - 5) / 2, bt + 31, bc8, 19, k(0xFFB5C2CF), Paint.Align.CENTER, .06f);
+            text(c, "TOUR", (bx + mid - 5) / 2, bt + 44, b7, 8, MUTE, Paint.Align.CENTER, .2f);
+            pf.setColor(col); rf.set(mid + 5, bt, r - 16, bt + 48); c.drawRoundRect(rf, 12, 12, pf);
+            int bc = (a.role == 0 || LIGHT) ? 0xFFFFFFFF : 0xFF06090D;
+            text(c, "C'EST FAIT ✓", (mid + 5 + r - 16) / 2, bt + 31, bc8, 19, bc, Paint.Align.CENTER, .06f);
+            text(c, "START", (mid + 5 + r - 16) / 2, bt + 44, b7, 8, alpha(bc, 170), Paint.Align.CENTER, .2f);
+        } else if (!a.critical) {
+            float f = 1 - Math.min(1, (n - a.shownAt) / 9000f);
+            pf.setColor(col); rf.set(l + 14, b - 5, l + 14 + (r - l - 28) * f, b - 2); c.drawRoundRect(rf, 2, 2, pf);
+        }
+        c.restore();
+        alertB = b + slide;
+    }
+
+    // ---------------------------------------------------------------- briefing au départ
+
+    private void openBrief() {
+        brief = coach.brief(host.rides(), host.wind(), host.forecast(),
+                !Double.isNaN(s.lat) ? s.lat : 49.096, !Double.isNaN(s.lon) ? s.lon : 0.416, s.bat);
+        mode = M_BRIEF;
+    }
+
+    private void briefButton(String b) {
+        if (b.equals("startstop")) { mode = M_DASH; showPageNow(0); if (state.equals("idle")) host.startStop(); }
+        else if (b.equals("lap")) { mode = M_HOME; }
+    }
+
+    private float briefItem(Canvas c, float y, int ic, int col, String k, String v, int vcol, String x, boolean line) {
+        float tx = 76, tw = 464 - tx;
+        pf.setColor(k(0xFF141F2B)); c.drawCircle(38, y + 22, 21, pf);
+        briefIcon(c, ic, 38, y + 22, col);
+        text(c, k, tx, y + 12, b7, 11, MUTE, Paint.Align.LEFT, .2f);
+        float vs = fit(v, bc7, 25, tw, 18);
+        text(c, v, tx, y + 38, bc7, vs, vcol, Paint.Align.LEFT, 0);
+        float yy = y + 38;
+        for (String ln : wrap(x, b6, 14, tw)) { yy += 18; text(c, ln, tx, yy, b6, 14, k(0xFFB5C2CF), Paint.Align.LEFT, 0); }
+        yy += 14;
+        if (line) hair(c, 16, yy, 464, yy);
+        return yy + 12;
+    }
+
+    private void briefIcon(Canvas c, int i, float cx, float cy, int col) {
+        ps.setColor(col); pf.setColor(col); ps.setStrokeWidth(2.4f); ps.setStrokeCap(Paint.Cap.ROUND);
+        if (i == 0) { path.reset(); path.moveTo(cx - 10, cy + 6); path.lineTo(cx - 3, cy - 1); path.lineTo(cx + 2, cy + 3); path.lineTo(cx + 10, cy - 7); c.drawPath(path, ps); }
+        else if (i == 1) { c.drawLine(cx - 10, cy - 4, cx + 5, cy - 4, ps); c.drawLine(cx - 10, cy + 4, cx + 8, cy + 4, ps); c.drawLine(cx - 6, cy - 10, cx + 2, cy - 10, ps); }
+        else if (i == 2) { c.drawCircle(cx - 1, cy, 9, pf); pf.setColor(k(0xFF141F2B)); c.drawCircle(cx + 5, cy - 4, 8, pf); }
+        else { c.drawCircle(cx - 4, cy - 1, 5, pf); c.drawCircle(cx + 4, cy - 3, 6, pf); rf.set(cx - 10, cy - 1, cx + 10, cy + 4); c.drawRoundRect(rf, 2, 2, pf); c.drawLine(cx - 4, cy + 8, cx - 5, cy + 11, ps); c.drawLine(cx + 3, cy + 8, cx + 2, cy + 11, ps); }
+        ps.setStrokeCap(Paint.Cap.BUTT);
+    }
+
+    private void drawBrief(Canvas c) {
+        panelHeader(c, "BRIEFING", "‹  ACCUEIL", "C'EST PARTI  ›");
+        Coach.Brief bf = brief;
+        if (bf == null) return;
+        text(c, bf.title, 16, 104, bc8, 40, TXT, Paint.Align.LEFT, 0);
+        float y = 104;
+        for (String ln : wrap(bf.sub, b6, 15, 448)) { y += 22; text(c, ln, 16, y, b6, 15, MUTE, Paint.Align.LEFT, 0); }
+        y += 14;
+        y = briefItem(c, y, 0, roleCol(bf.formeRole), "FORME", bf.formeV, bf.formeRole == 3 ? TXT : roleCol(bf.formeRole), bf.formeX, true);
+        y = briefItem(c, y, 1, CYAN, "VENT", bf.ventV, TXT, bf.ventX, true);
+        y = briefItem(c, y, 2, ORANGE, "LUMIÈRE", bf.lumV, TXT, bf.lumX, true);
+        y = briefItem(c, y, 3, k(0xFF8A9BB0), "MÉTÉO", bf.metV, TXT, bf.metX, false);
+        // conseil
+        java.util.List<String> al = wrap(bf.advice, bc8, 25, 420);
+        float bt = Math.min(y + 4, H - 64 - 24 - 40 - al.size() * 28), bb = bt + 40 + al.size() * 28;
+        pf.setShader(new LinearGradient(12, bt, 468, bb, new int[]{CYAN, k(0xFF5FE0A0), AMBER, ORANGE}, new float[]{0, .45f, .8f, 1}, Shader.TileMode.CLAMP));
+        rf.set(12, bt, 468, bb); c.drawRoundRect(rf, 16, 16, pf); pf.setShader(null);
+        text(c, "CONSEIL DU JOUR", 30, bt + 24, b7, 12, k(0xBF090E14), Paint.Align.LEFT, .2f);
+        float ay = bt + 24;
+        for (String ln : al) { ay += 28; text(c, ln, 30, ay, bc8, 25, BG, Paint.Align.LEFT, 0); }
+    }
+
+    // ---------------------------------------------------------------- bilan ravito (après le résumé)
+
+    private void afterSummary() {
+        if (coach.last != null) ravito = true; else goHome();
+    }
+
+    private void drawRavito(Canvas c) {
+        Coach.Summary su = coach.last;
+        if (su == null) { ravito = false; return; }
+        pf.setColor(BG); c.drawRect(0, 0, 480, H, pf);
+        panelHeader(c, "RAVITO", null, "CONTINUER  ›");
+        text(c, "Bilan carburant", 16, 104, bc8, 38, TXT, Paint.Align.LEFT, 0);
+        text(c, Coach.hm(su.sec) + " · " + Math.round(su.kj) + " kJ · IF " + String.format(Locale.US, "%.2f", su.ifv), 16, 128, b6, 15, MUTE, Paint.Align.LEFT, 0);
+        float y = 150;
+        // glucides
+        text(c, "GLUCIDES", 16, y + 14, b7, 12, MUTE, Paint.Align.LEFT, .2f);
+        valUnit(c, 16, y + 62, String.valueOf(Math.round(su.foodTaken)), 46, "/ " + Math.round(su.foodDue) + " G CONSEILLÉS");
+        float fr = (float) Math.min(1, su.foodTaken / Math.max(1, su.foodDue));
+        gaugeBar(c, y + 76, fr, fr < 0.7 ? ORANGE : AMBER);
+        // chronologie des rappels
+        int nl = su.log.size();
+        if (nl > 0) {
+            float bw = Math.min(60, (448 - (nl - 1) * 6) / (float) nl);
+            for (int i = 0; i < nl; i++) {
+                int[] e = su.log.get(i);
+                float x = 16 + i * (bw + 6), hh = e[2] == 1 ? 34 : 14;
+                pf.setColor(e[2] == 1 ? AMBER : ORANGE); rf.set(x, y + 128 - hh, x + bw, y + 128); c.drawRoundRect(rf, 3, 3, pf);
+            }
+            text(c, "rappels : validés en haut, repoussés en bas", 464, y + 146, b6, 11, DIM, Paint.Align.RIGHT, 0);
+        }
+        float ny = y + (nl > 0 ? 170 : 110);
+        for (String ln : wrap(su.note, b6, 14, 448)) { text(c, ln, 16, ny, b6, 14, k(0xFFB5C2CF), Paint.Align.LEFT, 0); ny += 19; }
+        hair(c, 16, ny + 4, 464, ny + 4);
+        // hydratation
+        y = ny + 18;
+        text(c, "HYDRATATION", 16, y + 14, b7, 12, MUTE, Paint.Align.LEFT, .2f);
+        String lt = String.format(Locale.FRANCE, "%.1f", su.drinkTaken / 1000), ld = String.format(Locale.FRANCE, "%.1f", su.drinkDue / 1000);
+        text(c, lt, 16, y + 62, bc7, 46, CYAN, Paint.Align.LEFT, -.01f);
+        pt.setTypeface(bc7); pt.setTextSize(46); float lw = pt.measureText(lt);
+        text(c, "/ " + ld + " L CONSEILLÉS", 16 + lw + 6, y + 62, bc6, 16, MUTE, Paint.Align.LEFT, .05f);
+        gaugeBar(c, y + 76, (float) Math.min(1, su.drinkTaken / Math.max(1, su.drinkDue)), CYAN);
+        hair(c, 16, y + 104, 464, y + 104);
+        // prochaine fois
+        y += 118;
+        text(c, "POUR LA PROCHAINE", 16, y + 14, b7, 12, MUTE, Paint.Align.LEFT, .2f);
+        float py = y + 38;
+        for (String ln : wrap(su.next, b6, 16, 448)) { if (py > H - 74) break; text(c, ln, 16, py, b6, 16, TXT, Paint.Align.LEFT, 0); py += 22; }
+    }
+
+    private void gaugeBar(Canvas c, float y, float f, int col) {
+        pf.setColor(k(0xFF1A2532)); rf.set(16, y, 464, y + 10); c.drawRoundRect(rf, 5, 5, pf);
+        pf.setColor(col); rf.set(16, y, 16 + Math.max(10, 448 * f), y + 10); c.drawRoundRect(rf, 5, 5, pf);
+    }
+
+    /** ligne de menu à deux niveaux : titre + description */
+    private void rowD(Canvas c, int i, boolean on, String l1, String d, String chip, int chipCol) {
+        row(c, i, on, "", null, chip, chipCol);
+        float t = ROW0 + i * ROWH - 30, b = t + ROWH - 10, yMid = (t + b) / 2;
+        text(c, l1, 32, yMid + 2, bc7, 22, on ? TXT : k(0xFFB5C2CF), Paint.Align.LEFT, .05f);
+        text(c, d, 32, yMid + 18, b6, 11.5f, MUTE, Paint.Align.LEFT, 0);
+    }
+
+    // ---------------------------------------------------------------- démo (captures)
+    public void demoAlert(String kind) { coach.demo(kind, m); invalidate(); }
+    public void demoBrief() { mode = M_HOME; openBrief(); invalidate(); }
+    public void demoRavito() { coach.demoSummary(); ravito = true; invalidate(); }
+    public void demoAlertMenu() { mode = M_SUB; subId = 3; sel = 2; invalidate(); }
 
     // ---------------------------------------------------------------- utilitaires
 

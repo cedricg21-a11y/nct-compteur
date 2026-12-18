@@ -109,6 +109,11 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         if (md == 9) dash.demoSummary();
         if (md == 10) dash.goHome();
         if (md == 11) dash.openMode(5);
+        if (md == 12) dash.demoBrief();
+        if (md == 13) dash.demoRavito();
+        if (md == 14) dash.demoAlertMenu();
+        String al = getIntent().getStringExtra("alert");
+        if (al != null) dash.demoAlert(al);
         if (md == 8) { dash.quiet = false; sim.state = "pause"; dash.onSample(sim.step()); }
         demoH.post(new Runnable() { @Override public void run() { sample(sim.step()); demoH.postDelayed(this, 1000); } });
     }
@@ -231,12 +236,19 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
     @Override public void setRadarSound(boolean on) { cfg.edit().putBoolean("radarSound", on).apply(); }
     @Override public void saveCda(double cda) { cfg.edit().putFloat("cda", (float) cda).apply(); }
 
-    @Override public void radarClear() { playAlarm(clearId, 900); }
-    @Override public void radarBeep() { playAlarm(radarId, 900); }
+    @Override public void radarClear() { if (radarSound()) playAlarm(clearId, 900); }
+    @Override public void radarBeep() { if (radarSound()) playAlarm(radarId, 900); }
+    @Override public void alertBeep(boolean critical) { playAlarm(critical ? radarId : clearId, 900); }
+    @Override public Wind forecast() { return wind; }
+    @Override public android.content.SharedPreferences alertPrefs() { return getSharedPreferences("alerts", MODE_PRIVATE); }
+    @Override public int[] sensorBat() {
+        if (sim != null || ride == null || ride.ble == null) return null;
+        return new int[]{ride.ble.pwr.connected ? ride.ble.pwr.bat : -1, ride.ble.hr.connected ? ride.ble.hr.bat : -1, ride.ble.radar.connected ? ride.ble.radar.bat : -1};
+    }
 
     /** joue un son d'alerte au volume max, indépendamment du volume du compteur */
     private void playAlarm(int id, long ms) {
-        if (sounds == null || !radarSound()) return;
+        if (sounds == null) return;
         try {
             android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
             int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM);

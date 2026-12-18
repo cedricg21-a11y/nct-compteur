@@ -37,6 +37,16 @@ public class Ble {
     static final UUID SVC_HR = u16(0x180D), CHR_HR = u16(0x2A37);
     static final UUID SVC_CSC = u16(0x1816), CHR_CSC = u16(0x2A5B);
     static final UUID CCCD = u16(0x2902);
+    static final UUID SVC_BAT = u16(0x180F), CHR_BAT = u16(0x2A19);
+
+    /** lit le niveau de batterie (service standard 0x180F), s'il existe */
+    static void readBattery(BluetoothGatt g) {
+        try {
+            BluetoothGattService s = g.getService(SVC_BAT);
+            BluetoothGattCharacteristic c = s == null ? null : s.getCharacteristic(CHR_BAT);
+            if (c != null) g.readCharacteristic(c);
+        } catch (Exception ignored) {}
+    }
     // radar Garmin Varia (service propriétaire, protocole décodé par la communauté)
     static final UUID SVC_RADAR = UUID.fromString("6a4e3200-667b-11e3-949a-0800200c9a66");
     static final UUID CHR_RADAR = UUID.fromString("6a4e3203-667b-11e3-949a-0800200c9a66");
@@ -48,6 +58,7 @@ public class Ble {
         final String type; // pwr | hr | csc
         BluetoothDevice dev; BluetoothGatt gatt; String name = "";
         boolean connected; long lastData, connectT;
+        volatile int bat = -1;   // batterie du capteur en %, -1 inconnue
         Link(String t) { type = t; }
     }
 
@@ -274,9 +285,22 @@ public class Ble {
             if (desc != null) {
                 desc.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
                 g.writeDescriptor(desc);
-            }
+            } else h.postDelayed(() -> readBattery(g), 1500);
+            // relecture de la batterie toutes les 15 min
+            final Runnable[] rb = new Runnable[1];
+            rb[0] = () -> { if (l.connected && l.gatt == g) { readBattery(g); h.postDelayed(rb[0], 15 * 60000L); } };
+            h.postDelayed(rb[0], 15 * 60000L);
             l.connected = true;
             h.post(() -> listener.onSensorEvent(l.type, l.name, true));
+        }
+
+        @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int status) {
+            h.postDelayed(() -> readBattery(g), 600);
+        }
+
+        @Override public void onCharacteristicRead(BluetoothGatt g, BluetoothGattCharacteristic c, int status) {
+            byte[] v = c.getValue();
+            if (CHR_BAT.equals(c.getUuid()) && v != null && v.length > 0) { l.bat = v[0] & 0xFF; Log.i(TAG, "batterie " + l.type + " " + l.bat + " %"); }
         }
 
         @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {

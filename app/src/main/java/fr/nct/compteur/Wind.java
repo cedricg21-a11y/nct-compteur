@@ -22,7 +22,7 @@ public class Wind {
     private static final String TAG = "NCT-WIND";
     private final SharedPreferences prefs;
     private long[] times = new long[0];
-    private double[] spd = new double[0], dir = new double[0], gust = new double[0], temp = new double[0];
+    private double[] spd = new double[0], dir = new double[0], gust = new double[0], temp = new double[0], rainP = new double[0], rainMm = new double[0];
     private long fetchedAt = 0, lastTry = 0;
     private volatile boolean busy;
 
@@ -31,7 +31,7 @@ public class Wind {
         try {
             String js = prefs.getString("json", "{}");
             parse(new JSONObject(js));
-            fetchedAt = js.contains("temperature_2m") ? prefs.getLong("at", 0) : 0; // ancien cache sans température : on recharge
+            fetchedAt = js.contains("precipitation_probability") ? prefs.getLong("at", 0) : 0; // ancien cache sans température : on recharge
             if (prefs.contains("lat")) { fLat = prefs.getFloat("lat", 0); fLon = prefs.getFloat("lon", 0); }
         } catch (Exception ignored) {}
     }
@@ -51,7 +51,7 @@ public class Wind {
         new Thread(() -> {
             try {
                 String u = String.format(Locale.US, "https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f"
-                        + "&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m&wind_speed_unit=kmh&timeformat=unixtime&forecast_days=2", lat, lon);
+                        + "&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m,precipitation_probability,precipitation&wind_speed_unit=kmh&timeformat=unixtime&forecast_days=2", lat, lon);
                 HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
                 c.setConnectTimeout(8000); c.setReadTimeout(8000);
                 StringBuilder sb = new StringBuilder();
@@ -81,11 +81,13 @@ public class Wind {
         JSONObject h = o.optJSONObject("hourly");
         if (h == null) return;
         JSONArray t = h.getJSONArray("time"), s = h.getJSONArray("wind_speed_10m"), d = h.getJSONArray("wind_direction_10m"), g = h.getJSONArray("wind_gusts_10m");
-        JSONArray tp = h.optJSONArray("temperature_2m");
+        JSONArray tp = h.optJSONArray("temperature_2m"), pp = h.optJSONArray("precipitation_probability"), pm = h.optJSONArray("precipitation");
         int n = t.length();
         long[] tt = new long[n]; double[] ss = new double[n], dd = new double[n], gg = new double[n], te = new double[n];
         for (int i = 0; i < n; i++) { tt[i] = t.getLong(i) * 1000; ss[i] = s.optDouble(i, 0); dd[i] = d.optDouble(i, 0); gg[i] = g.optDouble(i, 0); te[i] = tp != null ? tp.optDouble(i, Double.NaN) : Double.NaN; }
-        times = tt; spd = ss; dir = dd; gust = gg; temp = te;
+        double[] rp = new double[n], rm = new double[n];
+        for (int i = 0; i < n; i++) { rp[i] = pp != null ? pp.optDouble(i, 0) : 0; rm[i] = pm != null ? pm.optDouble(i, 0) : 0; }
+        times = tt; spd = ss; dir = dd; gust = gg; temp = te; rainP = rp; rainMm = rm;
     }
 
     /** {direction d'où vient le vent (°), vitesse km/h, rafales km/h, âge de la prévision en min} ou null */
@@ -102,5 +104,31 @@ public class Wind {
         return new float[]{(float) d, (float) (spd[i] + (spd[i + 1] - spd[i]) * k), (float) (gust[i] + (gust[i + 1] - gust[i]) * k),
                 (System.currentTimeMillis() - fetchedAt) / 60000f,
                 temp.length == n ? (float) (temp[i] + (temp[i + 1] - temp[i]) * k) : Float.NaN};
+    }
+
+    /** prévision à l'heure t (ms) : {dir, vitesse, rafales, temp, proba pluie %, pluie mm} ou null */
+    public synchronized double[] at(long t) {
+        int n = times.length;
+        if (n < 2 || t < times[0] || t > times[n - 1]) return null;
+        int i = 0; while (i < n - 2 && times[i + 1] < t) i++;
+        int j = (t - times[i] < times[i + 1] - t) ? i : i + 1;
+        return new double[]{dir[j], spd[j], gust[j], temp.length == n ? temp[j] : Double.NaN,
+                rainP.length == n ? rainP[j] : 0, rainMm.length == n ? rainMm[j] : 0};
+    }
+
+    /** minutes avant la première heure pluvieuse (proba ≥ seuil et ≥ 0,3 mm) dans l'horizon donné, -1 si aucune ; [1] = proba */
+    public synchronized int[] rainAhead(int horizonMin, int minProb) {
+        long t0 = System.currentTimeMillis();
+        for (int m = 0; m <= horizonMin; m += 15) {
+            double[] f = at(t0 + m * 60000L);
+            if (f != null && f[4] >= minProb && f[5] >= 0.3) return new int[]{m, (int) f[4]};
+        }
+        return new int[]{-1, 0};
+    }
+
+    /** heure (ms) jusqu'à laquelle il reste sec (proba < 50 %) dans les 8 h, ou -1 si sec tout du long */
+    public synchronized long dryUntil() {
+        int[] r = rainAhead(8 * 60, 50);
+        return r[0] < 0 ? -1 : System.currentTimeMillis() + r[0] * 60000L;
     }
 }
