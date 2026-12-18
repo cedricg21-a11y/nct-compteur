@@ -76,6 +76,7 @@ public class Dash extends View {
         void stravaSend(String fitName);
         void afterRide(String fitName);
         void mapShowRoute();
+        void setMapStandard(boolean std);
         long mapIdleMs();
         void clearRoute();
         StravaSync strava();
@@ -94,7 +95,7 @@ public class Dash extends View {
     static final String[] MENU = {"CAPTEURS", "PROFIL", "PARCOURS", "SORTIE", "ALERTES", "ÉCRAN ET SONS", "CONNEXIONS", "BOUTONS", "QUITTER"};
     static final String[][] SUB = {
             {"PAUSE AUTOMATIQUE", "ENVOI SUR STRAVA"},
-            {"LUMINOSITÉ", "THÈME", "ALERTES RADAR"},
+            {"LUMINOSITÉ", "THÈME", "STYLE DE CARTE", "ALERTES RADAR"},
             {"WI-FI", "BLUETOOTH", "PARAMÈTRES ANDROID"},
             {"SÉCURITÉ", "ÉNERGIE", "MANGER / BOIRE", "VENT", "PARCOURS", "MATÉRIEL", "FORME ET RECORDS", "BRIEFING AU DÉPART", "SON DES ALERTES", "PORTIONS"}};
     static final String[] SUBT = {"SORTIE", "ÉCRAN ET SONS", "CONNEXIONS", "ALERTES"};
@@ -215,6 +216,8 @@ public class Dash extends View {
                 host.setBrightness(BRIGHT[(k + 1) % BRIGHT.length]);
             } else if (i == 1) {
                 host.setLight(!LIGHT);
+            } else if (i == 2) {
+                host.setMapStandard(!MapHolder.standardStyle);
             } else { host.setRadarSound(!host.radarSound()); if (host.radarSound()) host.radarBeep(); }
         } else {
             if (i == 0) host.openSettings(android.provider.Settings.ACTION_WIFI_SETTINGS);
@@ -235,6 +238,7 @@ public class Dash extends View {
         if (id == 1) {
             if (i == 0) { int b = host.brightness(); return b < 0 ? "AUTO" : b + " %"; }
             if (i == 1) return LIGHT ? "CLAIR" : "SOMBRE";
+            if (i == 2) return MapHolder.standardStyle ? "STANDARD" : "NCT";
             return host.radarSound() ? "SON ACTIVÉ" : "SON COUPÉ";
         }
         return "›";

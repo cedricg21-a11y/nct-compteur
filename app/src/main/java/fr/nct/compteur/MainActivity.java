@@ -71,6 +71,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         dash.m.cda = cfg.getFloat("cda", 0.32f);
         root = new android.widget.FrameLayout(this);
         root.setBackgroundColor(Dash.BG);
+        MapHolder.standardStyle = cfg.getBoolean("mapStd", false);
         map = new MapHolder(this);
         if (map.view != null) root.addView(map.view);
         root.addView(dash);
@@ -507,6 +508,11 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
     @Override public String mapInfo() { return map == null ? "" : map.info; }
     @Override public void setMapVisible(boolean on) { if (map != null) map.setVisible(on); }
     @Override public void mapZoom(int d) { if (map != null) map.zoom(d); }
+    @Override public void setMapStandard(boolean std) {
+        cfg.edit().putBoolean("mapStd", std).apply();
+        MapHolder.standardStyle = std;
+        if (map != null) map.applyTheme();
+    }
     @Override public void mapShowRoute() { if (map != null && route != null) map.showRoute(route); }
     @Override public long mapIdleMs() { return map == null ? 0 : map.idleMs(); }
     @Override public void mapTransform(float px, float py, float rot) { if (map != null) map.transform(px, py, rot); }

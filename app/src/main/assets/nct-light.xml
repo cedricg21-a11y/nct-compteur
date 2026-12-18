@@ -22,7 +22,7 @@
     <rule e="way" k="natural" v="wood|scrub" zoom-min="10">
         <area fill="#cfe4c2" />
     </rule>
-    <rule e="way" k="landuse" v="meadow|grass|farmland|orchard|vineyard" zoom-min="12">
+    <rule e="way" k="landuse" v="meadow|grass|farmland|orchard|vineyard" zoom-min="13">
         <area fill="#dcead0" />
     </rule>
     <rule e="way" k="landuse" v="residential|retail|commercial" zoom-min="11">
@@ -36,7 +36,7 @@
     </rule>
 
     <!-- bâtiments -->
-    <rule e="way" k="building" v="*" zoom-min="14">
+    <rule e="way" k="building" v="*" zoom-min="15">
         <area fill="#dedad2" stroke="#c9c3ba" stroke-width="0.1" />
     </rule>
 
@@ -44,7 +44,7 @@
     <rule e="way" k="waterway" v="river|canal" zoom-min="9">
         <line stroke="#8fbcd6" stroke-width="1.2" />
     </rule>
-    <rule e="way" k="waterway" v="stream|ditch|drain" zoom-min="13">
+    <rule e="way" k="waterway" v="stream|ditch|drain" zoom-min="14">
         <line stroke="#8fbcd6" stroke-width="0.4" />
     </rule>
 
@@ -104,7 +104,7 @@
     </rule>
 
     <!-- noms des routes -->
-    <rule e="way" k="highway" v="primary|secondary|tertiary|residential|unclassified" zoom-min="14">
+    <rule e="way" k="highway" v="primary|secondary|tertiary|residential|unclassified" zoom-min="15">
         <pathText k="name" font-style="bold" font-size="11" fill="#4a5866" stroke="#ffffff" stroke-width="3" />
     </rule>
     <rule e="way" k="highway" v="primary|secondary|tertiary" zoom-min="12">
@@ -115,10 +115,10 @@
     <rule e="node" k="place" v="city|town">
         <caption k="name" font-style="bold" font-size="17" fill="#0b1118" stroke="#ffffff" stroke-width="3" />
     </rule>
-    <rule e="node" k="place" v="village" zoom-min="11">
+    <rule e="node" k="place" v="village" zoom-min="12">
         <caption k="name" font-style="bold" font-size="14" fill="#1e2832" stroke="#ffffff" stroke-width="3" />
     </rule>
-    <rule e="node" k="place" v="hamlet|locality" zoom-min="14">
+    <rule e="node" k="place" v="hamlet|locality" zoom-min="15">
         <caption k="name" font-size="12" fill="#3a4654" stroke="#ffffff" stroke-width="3" />
     </rule>
 </rendertheme>

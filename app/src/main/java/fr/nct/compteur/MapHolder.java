@@ -43,24 +43,42 @@ public class MapHolder {
     private Paint trackPaint;
 
     /** couche de tuiles avec le thème courant (sombre ou clair), insérée à l'index donné */
+    private org.mapsforge.map.layer.labels.LabelLayer labels;
+
+    /** style de carte : true = style d'origine Mapsforge (pour comparer), false = style NCT */
+    public static boolean standardStyle;
+
+    /** couche de tuiles avec le thème courant, et couche des noms dessinée une seule fois par-dessus (pas de noms coupés entre deux tuiles) */
     private void addTiles(Activity a, int index) {
-        boolean light = Dash.LIGHT;
-        TileCache cache = AndroidUtil.createTileCache(a, light ? "nctmap-clair" : "nctmap",
+        boolean light = Dash.LIGHT, std = standardStyle;
+        TileCache cache = AndroidUtil.createTileCache(a, std ? "nctmap-std" : light ? "nctmap-clair" : "nctmap",
                 view.getModel().displayModel.getTileSize(), 1f, view.getModel().frameBufferModel.getOverdrawFactor());
-        TileRendererLayer layer = new TileRendererLayer(cache, store, view.getModel().mapViewPosition, AndroidGraphicFactory.INSTANCE);
+        TileRendererLayer layer = new TileRendererLayer(cache, store, view.getModel().mapViewPosition, false, false, true, AndroidGraphicFactory.INSTANCE);
         XmlRenderTheme th = null;
-        try { th = new org.mapsforge.map.android.rendertheme.AssetsRenderTheme(a.getAssets(), "", light ? "nct-light.xml" : "nct-dark.xml"); }
-        catch (Throwable t) { Log.e(TAG, "thème NCT", t); }
-        layer.setXmlRenderTheme(th != null ? th : theme());
-        try { view.getModel().displayModel.setBackgroundColor(light ? 0xFFEEF0EC : 0xFF0C1219); } catch (Throwable ignored) {}
+        if (!std) {
+            try { th = new org.mapsforge.map.android.rendertheme.AssetsRenderTheme(a.getAssets(), "", light ? "nct-light.xml" : "nct-dark.xml"); }
+            catch (Throwable t) { Log.e(TAG, "thème NCT", t); }
+        }
+        layer.setXmlRenderTheme(th != null ? th : theme(std));
+        try { view.getModel().displayModel.setBackgroundColor(std ? 0xFFF2EFE9 : light ? 0xFFEEF0EC : 0xFF0C1219); } catch (Throwable ignored) {}
         view.getLayerManager().getLayers().add(index, layer);
+        labels = new org.mapsforge.map.layer.labels.LabelLayer(AndroidGraphicFactory.INSTANCE, layer.getLabelStore());
+        view.getLayerManager().getLayers().add(index + 1, labels);
         tiles = layer; tilesCache = cache;
+    }
+
+    /** deux fils de dessin des tuiles au lieu d'un : la carte se remplit plus vite au dézoom */
+    static {
+        for (String cn : new String[]{"org.mapsforge.map.layer.renderer.MapWorkerPool", "org.mapsforge.core.util.Parameters"}) {
+            try { Class.forName(cn).getField("NUMBER_OF_THREADS").setInt(null, 2); } catch (Throwable ignored) {}
+        }
     }
 
     /** change le thème de la carte (sombre / clair) sans recharger les fichiers */
     public void applyTheme() {
         if (!ready || view == null || store == null) return;
         try {
+            if (labels != null) view.getLayerManager().getLayers().remove(labels);
             if (tiles != null) { view.getLayerManager().getLayers().remove(tiles); try { tilesCache.destroy(); } catch (Throwable ignored) {} }
             addTiles(act, 0);
             if (trackPaint != null) trackPaint.setColor(Dash.LIGHT ? 0xFF00A58F : 0xFF00E5C8);
@@ -122,9 +140,9 @@ public class MapHolder {
 
     /** Thème sombre si disponible dans cette version de Mapsforge, sinon thème par défaut. */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static XmlRenderTheme theme() {
+    private static XmlRenderTheme theme(boolean std) {
         String[] classes = {"org.mapsforge.map.rendertheme.internal.MapsforgeThemes", "org.mapsforge.map.rendertheme.InternalRenderTheme"};
-        String[] names = {"MOTORIDER_DARK", "MOTORIDER", "DEFAULT"};
+        String[] names = std ? new String[]{"DEFAULT", "OSMARENDER", "MOTORIDER"} : new String[]{"MOTORIDER_DARK", "MOTORIDER", "DEFAULT"};
         for (String cn : classes) {
             try {
                 Class cl = Class.forName(cn);
