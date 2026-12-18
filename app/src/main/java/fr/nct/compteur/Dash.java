@@ -1606,7 +1606,7 @@ public class Dash extends View {
             g.rev = useRev; g.score = use[0]; g.h1 = use[1]; g.h2 = use[2];
             g.startKm = useRev ? dE : dS;
             g.eta = now() + estDur(g.dist, g.gain) * 1000;
-            g.night = set > now() && g.eta > set - 10 * 60000L;
+            g.night = set > 0 && g.eta > set - 10 * 60000L;
             sugs.add(g);
         }
         // meilleurs d'abord ; sans vent : les plus proches d'abord
@@ -1693,7 +1693,7 @@ public class Dash extends View {
             case 2: { Route r = host.route(); return r != null ? trunc(r.name, 36) : "aucun parcours chargé"; }
             case 3: return "son : " + new String[]{"aucun", "critiques seulement", "toutes"}[coach.sound()];
             case 4: return (LIGHT ? "clair" : "sombre") + " · carte " + (MapHolder.standardStyle ? "standard" : "NCT");
-            default: return "sortie, connexions, boutons, quitter";
+            default: return "sortie, connexions, boutons, quitter · v" + version;
         }
     }
 
@@ -1895,7 +1895,7 @@ public class Dash extends View {
         if (mode == M_HIST) { drawHistory(c, n); return; }
         if (mode == M_MENU) {
             panelHeader(c, "RÉGLAGES", "OUVRIR  ›");
-            text(c, "NCT Compteur v" + version, 240, H - FOOT - 10, b6, 12, DIM, Paint.Align.CENTER, 0);
+
             int vis = visRows(), st0 = Math.max(0, Math.min(sel - vis + 1, MENU.length - vis));
             for (int i = st0; i < Math.min(MENU.length, st0 + vis); i++) rowD(c, i - st0, i == sel, MENU[i], menuDesc(i), "›", DIM);
         } else if (mode == M_SUB) {
