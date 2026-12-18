@@ -26,8 +26,8 @@ public class Coach {
         long durMs() { return ask ? 60000 : critical ? 90000 : 9000; }
     }
 
-    public static final String[] FAM = {"sec", "nrj", "food", "wind", "mat", "form", "brief"};
-    public static final String[] FAM_T = {"SÉCURITÉ", "ÉNERGIE", "MANGER / BOIRE", "VENT", "MATÉRIEL", "FORME ET RECORDS", "BRIEFING AU DÉPART"};
+    public static final String[] FAM = {"sec", "nrj", "food", "wind", "nav", "mat", "form", "brief"};
+    public static final String[] FAM_T = {"SÉCURITÉ", "ÉNERGIE", "MANGER / BOIRE", "VENT", "PARCOURS", "MATÉRIEL", "FORME ET RECORDS", "BRIEFING AU DÉPART"};
     public static final String[] FAM_D = {"nuit, pluie, verglas, capteur perdu", "réservoir bas, départ trop rapide, dérive FC",
             "rappels avec validation, suivi du retard", "retour vent de face, demi-tour, vent qui forcit",
             "batteries du compteur et des capteurs", "records de puissance de l'année", "forme, vent, lumière, météo avant de partir"};
@@ -41,9 +41,14 @@ public class Coach {
     public int sound() { return prefs.getInt("sound", 1); }
     public void cycleSound() { prefs.edit().putInt("sound", (sound() + 1) % 3).apply(); }
     public int portionG() { return prefs.getInt("portion", 30); }
-    public void cyclePortion() { int p = portionG(); prefs.edit().putInt("portion", p == 25 ? 30 : p == 30 ? 40 : 25).apply(); }
     public int bidonMl() { return prefs.getInt("bidon", 600); }
-    public void cycleBidon() { int b = bidonMl(); prefs.edit().putInt("bidon", b == 500 ? 600 : b == 600 ? 750 : 500).apply(); }
+    /** portions : 25 g / 500 ml, 30 g / 600 ml, 40 g / 750 ml */
+    public void cyclePortions() {
+        int p = portionG();
+        if (p == 25) prefs.edit().putInt("portion", 30).putInt("bidon", 600).apply();
+        else if (p == 30) prefs.edit().putInt("portion", 40).putInt("bidon", 750).apply();
+        else prefs.edit().putInt("portion", 25).putInt("bidon", 500).apply();
+    }
 
     // ------------------------------------------------------------------ état de la sortie
     private final ArrayList<Alert> queue = new ArrayList<>();
@@ -150,7 +155,11 @@ public class Coach {
     }
 
     // ------------------------------------------------------------------ chaque seconde
-    public void tick(Ride.Sample s, Metrics m, String state, float[] w, Wind fc, int[] sBat) {
+    private Route rt;
+    private boolean wasOff;
+
+    public void tick(Ride.Sample s, Metrics m, String state, float[] w, Wind fc, int[] sBat, Route route) {
+        rt = route != null && route.started ? route : null;
         boolean rec = state.equals("rec");
         boolean hasPos = !Double.isNaN(s.lat) && s.sGps;
         if (rec) recSec++;
@@ -169,6 +178,11 @@ public class Coach {
             headNow = w[1] * Math.cos(Math.toRadians(w[0] - s.bearing));
         }
         double vRet = Math.max(14, avgSpd - 0.45 * Math.max(0, headHome) + 0.2 * Math.max(0, -headHome));
+        if (rt != null) {                               // avec un parcours : le « retour », c'est la fin du parcours
+            road = rt.remaining() / 1000; dHome = road;
+            double face = w != null ? rt.windExposure(rt.along, rt.length, w[0], w[1])[0] : 0;
+            vRet = Math.max(14, avgSpd - 0.45 * face * (w != null ? w[1] : 0));
+        }
         double retMin = road / vRet * 60;
 
         fuel(m, p);
@@ -177,6 +191,7 @@ public class Coach {
         energy(s, m);
         wind(s, m, w, fc, dHome, road, vRet, retMin, headHome, headNow, avgSpd);
         material(s, sBat, retMin);
+        if (rt != null) nav(s, m, w, retMin, road);
         records(s, p);
         schedule(s, m, hard);
     }
@@ -270,10 +285,11 @@ public class Coach {
         if (set > 0) {
             double leftMin = (set - now) / 60000.0;
             if (leftMin > 0 && dHome > 2 && leftMin < retMin + 15 && cool("night", 20)) {
+                if (rt != null && cur != null && cur.id.equals("etanight")) answer(false);
                 Alert a = base("night", "sec", 0); a.critical = true;
                 a.kicker = "NUIT"; a.title = "RENTRE MAINTENANT";
                 a.d1 = "Coucher du soleil à " + clock(set) + " (dans " + (int) leftMin + " min).";
-                a.d2 = "À ton rythme, il te faut " + hm((long) (retMin * 60)) + " pour rentrer (" + Math.round(road) + " km).";
+                a.d2 = "À ton rythme, il te faut " + hm((long) (retMin * 60)) + (rt != null ? " pour finir le parcours (" : " pour rentrer (") + Math.round(road) + " km).";
                 if (!Double.isNaN(bh)) a.chip1 = "CAP MAISON " + arrow(bh - s.bearing) + " " + card8(bh);
                 if (w != null && Math.abs(headHome) > 6) a.chip2 = (headHome > 0 ? "VENT DE FACE " : "VENT DANS LE DOS ") + Math.round(Math.abs(headHome)) + " km/h";
                 push(a);
@@ -356,6 +372,7 @@ public class Coach {
     // ------------------------------------------------------------------ vent
     private void wind(Ride.Sample s, Metrics m, float[] w, Wind fc, double dHome, double road, double vRet, double retMin, double headHome, double headNow, double avgSpd) {
         if (w == null) return;
+        if (rt != null) { windRoute(w); windForecast(w, fc); return; }
         if (dHome > lastHomeD + 0.3 || lastHomeD < 0) { awayGrowing = lastHomeD >= 0; lastHomeD = dHome; lastHomeDSec = recSec; }
         else if (dHome < lastHomeD - 0.5) { awayGrowing = false; lastHomeD = dHome; }
         if (recSec - lastHomeDSec > 300) awayGrowing = false;
@@ -396,6 +413,25 @@ public class Coach {
                 push(a);
             }
         }
+        windForecast(w, fc);
+    }
+
+    private void windRoute(float[] w) {
+        double[] h = rt.headSection(3000, w[0], w[1]);
+        if (h != null && h[0] <= 3000) {
+            String id = "headsec" + Math.round((rt.along + h[0]) / 1000);
+            if (once(id)) {
+                Alert a = base("headsec", "wind", 2);
+                a.kicker = "VENT SUR LE PARCOURS";
+                a.title = h[0] < 300 ? "VENT DE FACE MAINTENANT" : "VENT DE FACE DANS " + km1(h[0]) + " KM";
+                a.d1 = "Pendant " + km1(h[1]) + " km, environ " + Math.round(h[2]) + " km/h de face.";
+                a.d2 = "Mange un peu avant, abrite-toi, baisse la position.";
+                push(a);
+            }
+        }
+    }
+
+    private void windForecast(float[] w, Wind fc) {
         // vent qui forcit ou tourne dans l'heure
         if (fc != null && cool("windchg", 90)) {
             double[] f = fc.at(System.currentTimeMillis() + 60 * 60000L);
@@ -417,6 +453,56 @@ public class Coach {
             }
         }
     }
+
+    // ------------------------------------------------------------------ parcours
+    private void nav(Ride.Sample s, Metrics m, float[] w, double retMin, double road) {
+        long now = System.currentTimeMillis();
+        if (rt.offRoute && !wasOff) {
+            Alert a = base("off", "nav", 0); a.critical = true;
+            a.kicker = "PARCOURS"; a.title = "HORS PARCOURS";
+            a.d1 = "Tu es à " + Math.round(rt.off) + " m du tracé.";
+            a.d2 = "Fais demi-tour ou rejoins-le par le chemin le plus sûr.";
+            a.chip1 = "REJOINS " + arrow(rt.rejoinBearing - s.bearing) + " " + card8(rt.rejoinBearing);
+            push(a);
+        }
+        if (!rt.offRoute && wasOff) {
+            queue.removeIf(q -> q.id.equals("off"));
+            if (cur != null && cur.id.equals("off")) answer(false);
+            Alert a = base("back", "nav", 4);
+            a.kicker = "PARCOURS"; a.title = "DE RETOUR SUR LE PARCOURS";
+            a.d1 = "Reste " + km1(rt.remaining()) + " km · arrivée vers " + clock(now + (long) (retMin * 60000)) + ".";
+            push(a);
+        }
+        wasOff = rt.offRoute;
+        // montée à venir
+        Route.Climb nc = rt.nextClimb();
+        if (nc != null && nc.d0 - rt.along <= 1000 && nc.d0 - rt.along > 150 && once("climb" + nc.no)) {
+            Alert a = base("climb", "nav", 1);
+            a.kicker = "MONTÉE " + nc.no + " / " + rt.climbs.size();
+            a.title = "MONTÉE DANS " + (nc.d0 - rt.along < 950 ? Math.round((nc.d0 - rt.along) / 50) * 50 + " M" : "1 KM");
+            a.d1 = String.format(Locale.FRANCE, "%s km à %.1f %% (+%d m), max %.0f %%.", km1(nc.d1 - nc.d0), nc.avg, Math.round(nc.gain), nc.max);
+            a.d2 = "Monte à ton rythme : vise " + (int) (Math.round(0.9 * m.ftp / 5.0) * 5) + " W au maximum.";
+            push(a);
+        }
+        // arrivée après la nuit
+        long set = sunset(!Double.isNaN(s.lat) ? s.lat : 49.096, !Double.isNaN(s.lon) ? s.lon : 0.416, now);
+        long eta = now + (long) (retMin * 60000);
+        if (set > now && eta > set && road > 3 && cool("etanight", 30)) {
+            Alert a = base("etanight", "sec", 0);
+            a.kicker = "NUIT"; a.title = "ARRIVÉE APRÈS LA NUIT";
+            a.d1 = "Arrivée estimée " + clock(eta) + ", coucher du soleil " + clock(set) + ".";
+            a.d2 = "Raccourcis le parcours ou allume tes lumières.";
+            push(a);
+        }
+        if (rt.remaining() < 150 && rt.length > 2000 && once("finish")) {
+            Alert a = base("finish", "nav", 4);
+            a.kicker = "PARCOURS"; a.title = "PARCOURS TERMINÉ";
+            a.d1 = km1(rt.length) + " km bouclés. Bravo !";
+            push(a);
+        }
+    }
+
+    static String km1(double m) { return String.format(Locale.FRANCE, "%.1f", m / 1000); }
 
     // ------------------------------------------------------------------ matériel
     private void material(Ride.Sample s, int[] sBat, double retMin) {
@@ -515,11 +601,11 @@ public class Coach {
 
     // ------------------------------------------------------------------ briefing au départ
     public static class Brief {
-        public String title, sub, formeV, formeX, ventV, ventX, lumV, lumX, metV, metX, advice;
+        public String title, sub, formeV, formeX, ventV, ventX, lumV, lumX, metV, metX, advice, routeV, routeX;
         public int formeRole = 1;
     }
 
-    public Brief brief(List<JSONObject> rides, float[] w, Wind fc, double lat, double lon, int bat) {
+    public Brief brief(List<JSONObject> rides, float[] w, Wind fc, double lat, double lon, int bat, Route route) {
         Brief b = new Brief();
         long now = System.currentTimeMillis();
         String day = new java.text.SimpleDateFormat("EEEE", Locale.FRANCE).format(new java.util.Date(now));
@@ -587,6 +673,27 @@ public class Coach {
         if (limit != Long.MAX_VALUE && limit > now) adv.append(", retour avant ").append(clock(limit + (set > 0 && limit == set - 15 * 60000L ? 0 : 0)));
         adv.append(".");
         b.advice = limit <= now ? "Mauvaises conditions : home trainer ou sortie courte et prudente." : adv.toString();
+        if (route != null) {
+            double v = 0; int nv = 0;
+            for (JSONObject r : rides) { double sp = r.optDouble("spd", 0); if (sp > 10) { v += sp; nv++; } if (nv >= 10) break; }
+            double spd = nv > 0 ? v / nv : 25;
+            spd = Math.max(15, spd - route.gain / Math.max(1, route.length / 1000) * 0.6);     // le dénivelé ralentit
+            long dur = (long) (route.length / 1000 / spd * 3600);
+            long eta = now + dur * 1000;
+            b.routeV = route.name.length() > 26 ? route.name.substring(0, 25) + "…" : route.name;
+            StringBuilder rx = new StringBuilder(String.format(Locale.FRANCE, "%.1f km · D+ %d m · %d montée%s. ", route.length / 1000, Math.round(route.gain),
+                    route.climbs.size(), route.climbs.size() > 1 ? "s" : ""));
+            if (w != null && w[1] >= 8) {
+                double[] ex = route.windExposure(0, route.length, w[0], w[1]);
+                rx.append("Vent de face sur ").append(Math.round(ex[0] * 100)).append(" % du tracé. ");
+            }
+            rx.append("Arrivée vers ").append(clock(eta));
+            if (set > now) rx.append(eta < set - 10 * 60000L ? " (avant la nuit)." : " : après la nuit, prévois tes lumières.");
+            else rx.append(".");
+            b.routeX = rx.toString();
+            b.advice = (set > now && eta > set) ? "Parcours de " + hm(dur) + " : pars vite ou raccourcis, la nuit tombe à " + clock(set) + "."
+                    : "Parcours de " + hm(dur) + (w != null && w[1] >= 10 ? ", gère le vent de face" : "") + ", arrivée vers " + clock(eta) + ".";
+        }
         return b;
     }
 
@@ -610,6 +717,13 @@ public class Coach {
             case "uturn":
                 a = base("uturn", "wind", 2); a.kicker = "VENT DU RETOUR"; a.title = "DEMI-TOUR DANS 6 KM";
                 a.d1 = "Retour vent de face 25 km/h (rafales 38)."; a.d2 = "Tourne là pour rentrer avec 30 % de réserve."; push(a); break;
+            case "climb":
+                a = base("climb", "nav", 1); a.kicker = "MONTÉE 1 / 3"; a.title = "MONTÉE DANS 1 KM";
+                a.d1 = "2,4 km à 6,6 % (+158 m), max 8 %."; a.d2 = "Monte à ton rythme : vise 225 W au maximum."; push(a); break;
+            case "off":
+                a = base("off", "nav", 0); a.critical = true; a.kicker = "PARCOURS"; a.title = "HORS PARCOURS";
+                a.d1 = "Tu es à 140 m du tracé."; a.d2 = "Fais demi-tour ou rejoins-le par le chemin le plus sûr.";
+                a.chip1 = "REJOINS ↙ SUD-OUEST"; push(a); break;
             case "record":
                 a = base("rec1200", "form", 4); a.kicker = "RECORD DE L'ANNÉE"; a.title = "RECORD 20 MIN · 312 W";
                 a.d1 = "Meilleure puissance sur 20 min cette année."; a.d2 = "Ancien record : 298 W (+14 W)."; push(a); break;

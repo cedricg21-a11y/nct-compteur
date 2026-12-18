@@ -68,25 +68,30 @@ public class Dash extends View {
         Wind forecast();
         android.content.SharedPreferences alertPrefs();
         int[] sensorBat();
+        Route route();
+        java.util.List<java.io.File> routeFiles();
+        String loadRoute(java.io.File f);   // null si OK, sinon message d'erreur
+        void clearRoute();
     }
 
     // ---------------------------------------------------------------- menus
     static final int M_DASH = 0, M_MENU = 1, M_SENS = 2, M_PROF = 3, M_HOME = 4, M_HIST = 5;
-    static final String[] HOME = {"ROULER", "SÉANCES", "HISTORIQUE", "MA FORME", "MES PAGES", "CAPTEURS", "RÉGLAGES"};
+    static final String[] HOME = {"ROULER", "PARCOURS", "HISTORIQUE", "MA FORME", "MES PAGES", "CAPTEURS", "RÉGLAGES"};
     private int backMode = M_DASH, homeSel = 0, histSel = 0;
     private boolean mapExplore;
     private java.util.List<org.json.JSONObject> rides = new java.util.ArrayList<>();
-    static final String[] MENU = {"CAPTEURS", "PROFIL", "SORTIE", "ALERTES", "ÉCRAN ET SONS", "CONNEXIONS", "BOUTONS", "QUITTER"};
+    static final String[] MENU = {"CAPTEURS", "PROFIL", "PARCOURS", "SORTIE", "ALERTES", "ÉCRAN ET SONS", "CONNEXIONS", "BOUTONS", "QUITTER"};
     static final String[][] SUB = {
             {"PAUSE AUTOMATIQUE"},
             {"LUMINOSITÉ", "THÈME", "ALERTES RADAR"},
             {"WI-FI", "BLUETOOTH", "PARAMÈTRES ANDROID"},
-            {"SÉCURITÉ", "ÉNERGIE", "MANGER / BOIRE", "VENT", "MATÉRIEL", "FORME ET RECORDS", "BRIEFING AU DÉPART", "SON DES ALERTES", "PORTION À MANGER", "TAILLE DU BIDON"}};
+            {"SÉCURITÉ", "ÉNERGIE", "MANGER / BOIRE", "VENT", "PARCOURS", "MATÉRIEL", "FORME ET RECORDS", "BRIEFING AU DÉPART", "SON DES ALERTES", "PORTIONS"}};
     static final String[] SUBT = {"SORTIE", "ÉCRAN ET SONS", "CONNEXIONS", "ALERTES"};
     static final String[] SUBD3 = {"nuit, pluie, verglas, capteur perdu", "réservoir bas, départ trop rapide, dérive FC",
-            "rappels avec validation, suivi du retard", "retour vent de face, demi-tour, vent qui forcit", "batteries compteur et capteurs",
-            "records de puissance de l'année", "forme, vent, lumière, météo", "aucun / critiques seulement / toutes",
-            "quantité validée par « c'est fait »", "un quart de bidon par rappel"};
+            "rappels avec validation, suivi du retard", "retour vent de face, demi-tour, vent qui forcit",
+            "hors parcours, montées à venir, arrivée", "batteries compteur et capteurs",
+            "records de puissance de l'année", "forme, vent, lumière, météo, parcours", "aucun / critiques seulement / toutes",
+            "à manger et à boire par « c'est fait »"};
     static final int M_SUB = 6;
     private int subId = 0, menuSel = 0;
     static final int[] BRIGHT = {-1, 5, 15, 30, 50, 75, 100};
@@ -150,6 +155,7 @@ public class Dash extends View {
             case 0:
                 if (state.equals("idle") && coach.on("brief")) { openBrief(); break; }
                 mode = M_DASH; showPageNow(0); if (state.equals("idle")) host.startStop(); break;
+            case 1: openRoutes(M_HOME); break;
             case 2: mode = M_HIST; histSel = 0; rides = host.rides(); break;
             case 5: backMode = M_HOME; sensFromHome = true; openMode(M_SENS); break;
             case 6: openMenu(); break;
@@ -169,12 +175,13 @@ public class Dash extends View {
         switch (i) {
             case 0: openMode(M_SENS); break;
             case 1: mode = M_PROF; profSel = 0; profEdit = false; break;
-            case 2: mode = M_SUB; subId = 0; sel = 0; break;
-            case 3: mode = M_SUB; subId = 3; sel = 0; break;
-            case 4: mode = M_SUB; subId = 1; sel = 0; break;
-            case 5: mode = M_SUB; subId = 2; sel = 0; break;
-            case 6: mode = M_DASH; startLearn(); break;
-            case 7: if (state.equals("idle")) host.quitApp(); else toast("SORTIE EN COURS", AMBER); break;
+            case 2: openRoutes(M_MENU); break;
+            case 3: mode = M_SUB; subId = 0; sel = 0; break;
+            case 4: mode = M_SUB; subId = 3; sel = 0; break;
+            case 5: mode = M_SUB; subId = 1; sel = 0; break;
+            case 6: mode = M_SUB; subId = 2; sel = 0; break;
+            case 7: mode = M_DASH; startLearn(); break;
+            case 8: if (state.equals("idle")) host.quitApp(); else toast("SORTIE EN COURS", AMBER); break;
             default: mode = backMode;
         }
     }
@@ -183,10 +190,9 @@ public class Dash extends View {
         if (id == 0) {
             host.setAutoPause(!host.autoPause());
         } else if (id == 3) {
-            if (i < 7) coach.toggle(Coach.FAM[i]);
-            else if (i == 7) { coach.cycleSound(); if (coach.sound() > 0) host.alertBeep(true); }
-            else if (i == 8) coach.cyclePortion();
-            else coach.cycleBidon();
+            if (i < 8) coach.toggle(Coach.FAM[i]);
+            else if (i == 8) { coach.cycleSound(); if (coach.sound() > 0) host.alertBeep(true); }
+            else coach.cyclePortions();
         } else if (id == 1) {
             if (i == 0) {
                 int curB = host.brightness(), k = 0;
@@ -206,10 +212,9 @@ public class Dash extends View {
     private String subChip(int id, int i) {
         if (id == 0) return host.autoPause() ? "ACTIVÉE" : "DÉSACTIVÉE";
         if (id == 3) {
-            if (i < 7) return coach.on(Coach.FAM[i]) ? "ACTIVÉ" : "DÉSACTIVÉ";
-            if (i == 7) return new String[]{"AUCUN", "CRITIQUES", "TOUTES"}[coach.sound()];
-            if (i == 8) return coach.portionG() + " G";
-            return coach.bidonMl() + " ML";
+            if (i < 8) return coach.on(Coach.FAM[i]) ? "ACTIVÉ" : "DÉSACTIVÉ";
+            if (i == 8) return new String[]{"AUCUN", "CRITIQUES", "TOUTES"}[coach.sound()];
+            return coach.portionG() + " G · " + coach.bidonMl() + " ML";
         }
         if (id == 1) {
             if (i == 0) { int b = host.brightness(); return b < 0 ? "AUTO" : b + " %"; }
@@ -277,7 +282,7 @@ public class Dash extends View {
     Coach coach;
     private Coach.Brief brief;
     private boolean ravito;
-    static final int M_BRIEF = 7;
+    static final int M_BRIEF = 7, M_ROUTES = 8;
     final Metrics m = new Metrics();
     private Ride.Sample s = new Ride.Sample();
     private String state = "idle";
@@ -368,7 +373,8 @@ public class Dash extends View {
         if (!state.equals("auto")) autoMenuShown = false;
         radarCheck();
         if (!quiet) {
-            coach.tick(x, m, state, host.wind(), host.forecast(), host.sensorBat());
+            coach.tick(x, m, state, host.wind(), host.forecast(), host.sensorBat(), host.route());
+            turnBeep();
             Coach.Alert na = coach.current();
             if (coach.takeNewShown() && na != null && coach.wantsSound(na)) host.alertBeep(na.critical || na.ask);
         }
@@ -422,6 +428,7 @@ public class Dash extends View {
         if (summary) { summary = false; afterSummary(); return; }
         if (ravito) { ravito = false; goHome(); return; }
         if (mode == M_BRIEF) { briefButton(b); invalidate(); return; }
+        if (mode == M_ROUTES) { routesButton(b); invalidate(); return; }
         Coach.Alert al = coach.current();
         if (al != null && (al.ask || al.critical) && mode == M_DASH && !pauseMenu && (b.equals("startstop") || b.equals("lap"))) {
             coach.answer(b.equals("startstop") && (al.ask || al.critical)); invalidate(); return;
@@ -599,6 +606,7 @@ public class Dash extends View {
             if (summary) { summary = false; afterSummary(); return true; }
             if (ravito) { ravito = false; goHome(); return true; }
             if (mode == M_BRIEF) { if (y > H - 64) briefButton(x < 240 ? "lap" : "startstop"); invalidate(); return true; }
+            if (mode == M_ROUTES) { routesTap(x, y); invalidate(); return true; }
             Coach.Alert al = coach.current();
             if (al != null && mode == M_DASH && !pauseMenu && y >= 52 && y <= alertB) {
                 if (al.ask) { if (y >= alertBtnT) coach.answer(x >= 240); }
@@ -672,8 +680,9 @@ public class Dash extends View {
         String l = state.equals("rec") ? "CHRONO" : state.equals("auto") ? "PAUSE AUTO" : state.equals("pause") ? "PAUSE" : "PRÊT";
         text(c, l, 34, y + 31, bc6, 16, paused ? AMBER : MUTE, Paint.Align.LEFT, .06f);
         text(c, hms(s.elapsed), 18, y + 80, bc7, 54, TXT, Paint.Align.LEFT, -.01f);
-        lab(c, "DISTANCE", 462, y + 31, Paint.Align.RIGHT);
-        String d = String.format(Locale.US, "%.1f", m.dist / 1000);
+        Route rt = navRoute();
+        lab(c, rt != null ? "RESTE · ARRIVÉE " + Coach.clock(eta(rt)) : "DISTANCE", 462, y + 31, Paint.Align.RIGHT);
+        String d = String.format(Locale.US, "%.1f", (rt != null ? rt.remaining() : m.dist) / 1000);
         pt.setTypeface(bc6); pt.setTextSize(26); pt.setLetterSpacing(0);
         float kw = pt.measureText(" km");
         text(c, " km", 462, y + 80, bc6, 26, CYAN, Paint.Align.RIGHT, 0);
@@ -920,9 +929,10 @@ public class Dash extends View {
             ps.setColor(BG2); ps.setStrokeWidth(2.5f); ps.setStrokeJoin(Paint.Join.ROUND); c.drawPath(path, ps);
             c.restore();
             // coins : température / coût du vent
-            corner(c, true, top + 22, "TEMP.", tempStr(), TXT, "°C", 40);
+            float cy0 = navRoute() != null ? top + 104 : top + 22;
+            corner(c, true, cy0, "TEMP.", tempStr(), TXT, "°C", 40);
             double wc = windCost();
-            corner(c, false, top + 22, "VENT", Double.isNaN(wc) ? "--" : (wc >= 0 ? "+" : "−") + Math.round(Math.abs(wc)),
+            corner(c, false, cy0, "VENT", Double.isNaN(wc) ? "--" : (wc >= 0 ? "+" : "−") + Math.round(Math.abs(wc)),
                     Double.isNaN(wc) ? MUTE : wc >= 0 ? ORANGE : CYAN, " W", 40);
             // boutons ronds : zoom + / − / exploration
             roundBtn(c, 444, mb - 150, "+"); roundBtn(c, 444, mb - 98, "−");
@@ -1040,10 +1050,28 @@ public class Dash extends View {
         pt.setTypeface(bc6); pt.setTextSize(18); float mw = pt.measureText(" m");
         text(c, " m", 464, top + 142, bc6, 18, MUTE, Paint.Align.RIGHT, 0);
         text(c, i0(v("alt")), 464 - mw, top + 142, bc7, 52, TXT, Paint.Align.RIGHT, 0);
-        drawProfile(c, 0, top + 150, 480, climbT);
+        Route rtc = navRoute();
+        Route.Climb rc = rtc != null ? rtc.currentClimb() : null, nx = rtc != null ? rtc.nextClimb() : null;
+        if (rtc != null && rtc.hasEle && (rc != null || (nx != null && nx.d0 - rtc.along < 6000))) {
+            Route.Climb cc = rc != null ? rc : nx;
+            drawRouteProfile(c, rtc, Math.min(rtc.along, cc.d0) - 200, Math.max(rtc.along + 1500, cc.d1 + 200), top + 150, climbT, cc);
+        } else drawProfile(c, 0, top + 150, 480, climbT);
         // montée en cours
         hair(c, 0, climbT, 480, climbT);
-        if (m.inClimb) {
+        if (rc != null) {
+            lab(c, "MONTÉE " + rc.no + " / " + rtc.climbs.size() + " · SOMMET DANS", 16, climbT + 24, Paint.Align.LEFT);
+            text(c, String.format(Locale.FRANCE, "%.1f km  ·  +%d m", (rc.d1 - rtc.along) / 1000, Math.round(Math.max(0, rtc.eleAt(rc.d1) - rtc.eleAt(rtc.along)))),
+                    464, climbT + 24, bc7, 18, TXT, Paint.Align.RIGHT, 0);
+            float f = (float) Math.max(0, Math.min(1, (rtc.along - rc.d0) / (rc.d1 - rc.d0)));
+            pf.setColor(k(0xFF1A2532)); rf.set(16, climbT + 36, 464, climbT + 46); c.drawRoundRect(rf, 5, 5, pf);
+            pf.setShader(new LinearGradient(16, 0, 464, 0, new int[]{k(0xFF9BE36A), k(0xFFFFD23E), k(0xFFFF8A2E)}, null, Shader.TileMode.CLAMP));
+            rf.set(16, climbT + 36, 16 + 448 * f, climbT + 46); c.drawRoundRect(rf, 5, 5, pf); pf.setShader(null);
+        } else if (nx != null && rtc != null) {
+            lab(c, "PROCHAINE MONTÉE DANS " + Coach.km1(nx.d0 - rtc.along) + " KM", 16, climbT + 24, Paint.Align.LEFT);
+            text(c, String.format(Locale.FRANCE, "%.1f km à %.1f %%  ·  +%d m", (nx.d1 - nx.d0) / 1000, nx.avg, Math.round(nx.gain)),
+                    464, climbT + 24, bc7, 18, gcol(nx.avg), Paint.Align.RIGHT, 0);
+            text(c, "Max " + Math.round(nx.max) + " %  ·  montée " + nx.no + " sur " + rtc.climbs.size(), 16, climbT + 46, b6, 14, MUTE, Paint.Align.LEFT, 0);
+        } else if (m.inClimb) {
             lab(c, "MONTÉE EN COURS", 16, climbT + 24, Paint.Align.LEFT);
             text(c, String.format(Locale.US, "%.1f km  ·  +%d m  ·  %.1f %% moy", m.climbDist() / 1000, Math.round(m.climbGain()), m.climbAvgGrade()),
                     464, climbT + 24, bc7, 16, TXT, Paint.Align.RIGHT, 0);
@@ -1182,7 +1210,7 @@ public class Dash extends View {
 
         drawFooter(c);
         if (mode == M_DASH && !summary) drawRadar(c, n);
-        if (mode == M_DASH && !summary && !pauseMenu && learnStep < 0) drawAlert(c, n);
+        if (mode == M_DASH && !summary && !pauseMenu && learnStep < 0) { drawNav(c, n); drawAlert(c, n); }
         if (mode != M_DASH) drawMenus(c, n);
         if (pauseMenu && (state.equals("pause") || state.equals("auto"))) drawPauseMenu(c, n);
         else if (pauseMenu) pauseMenu = false;
@@ -1449,7 +1477,9 @@ public class Dash extends View {
         boolean riding = !state.equals("idle");
         text(c, riding ? "SORTIE EN COURS" : "PRÊT À ROULER", 36, t + 38, b7, 15, k(0xBF090E14), Paint.Align.LEFT, .14f);
         text(c, riding ? "REPRENDRE" : "ROULER", 34, t + 98, bc8, 64, BG, Paint.Align.LEFT, .03f);
-        text(c, "START pour " + (riding ? "revenir à la sortie" : "lancer la sortie"), 36, t + 120, b7, 14, k(0xBF090E14), Paint.Align.LEFT, .1f);
+        Route hr0 = host.route();
+        text(c, hr0 != null ? "PARCOURS : " + trunc(hr0.name, 26).toUpperCase(Locale.FRANCE) + " · " + String.format(Locale.US, "%.0f KM", hr0.length / 1000)
+                : "START pour " + (riding ? "revenir à la sortie" : "lancer la sortie"), 36, t + 120, b7, 14, k(0xBF090E14), Paint.Align.LEFT, .1f);
         text(c, "›", 440, t + 100, bc8, 56, BG, Paint.Align.CENTER, 0);
 
         // capteurs
@@ -1476,7 +1506,7 @@ public class Dash extends View {
             ps.setColor(on ? CYAN : LINE); ps.setStrokeWidth(on ? 2 : 1); c.drawRoundRect(rf, 16, 16, ps);
             homeIcon(c, i, x + gw / 2, y + 36, i == 3 ? ORANGE : i == 6 ? MUTE : CYAN);
             text(c, HOME[i], x + gw / 2, y + 78, bc7, 15, TXT, Paint.Align.CENTER, .1f);
-            if (i == 1 || i == 3 || i == 4) text(c, "BIENTÔT", x + gw - 10, y + 18, b7, 9, AMBER, Paint.Align.RIGHT, .1f);
+            if (i == 3 || i == 4) text(c, "BIENTÔT", x + gw - 10, y + 18, b7, 9, AMBER, Paint.Align.RIGHT, .1f);
         }
 
         // semaine
@@ -1513,7 +1543,8 @@ public class Dash extends View {
     private void homeIcon(Canvas c, int i, float cx, float cy, int col) {
         pf.setColor(col); ps.setColor(col); ps.setStrokeWidth(3); ps.setStrokeCap(Paint.Cap.ROUND);
         switch (i) {
-            case 1: for (int k = 0; k < 4; k++) { float h = new float[]{10, 22, 15, 28}[k]; rf.set(cx - 15 + k * 8, cy + 14 - h, cx - 10 + k * 8, cy + 14); c.drawRoundRect(rf, 2, 2, pf); } break;
+            case 1: path.reset(); path.moveTo(cx - 14, cy + 14); path.cubicTo(cx - 14, cy - 2, cx + 6, cy + 8, cx + 4, cy - 4); path.cubicTo(cx + 2, cy - 12, cx + 14, cy - 14, cx + 14, cy - 14); c.drawPath(path, ps);
+                c.drawCircle(cx - 14, cy + 14, 4, pf); c.drawCircle(cx + 14, cy - 14, 4, pf); break;
             case 2: c.drawCircle(cx, cy, 14, ps); c.drawLine(cx, cy, cx, cy - 8, ps); c.drawLine(cx, cy, cx + 6, cy + 4, ps); break;
             case 3: path.reset(); path.moveTo(cx - 16, cy + 10); path.lineTo(cx - 6, cy - 2); path.lineTo(cx + 2, cy + 4); path.lineTo(cx + 16, cy - 12); c.drawPath(path, ps); break;
             case 4: for (int k = 0; k < 4; k++) { float x = cx - 14 + (k % 2) * 16, y = cy - 14 + (k / 2) * 16; rf.set(x, y, x + 12, y + 12); c.drawRoundRect(rf, 2, 2, pf); } break;
@@ -1543,17 +1574,18 @@ public class Dash extends View {
     private void drawMenus(Canvas c, long n) {
         if (mode == M_HOME) { drawHome(c, n); return; }
         if (mode == M_BRIEF) { drawBrief(c); return; }
+        if (mode == M_ROUTES) { drawRoutes(c); return; }
         if (mode == M_HIST) { drawHistory(c, n); return; }
         if (mode == M_MENU) {
             panelHeader(c, "MENU", "VALIDER  ›");
             text(c, "NCT Compteur v" + version, 240, H - 72, b6, 12, DIM, Paint.Align.CENTER, 0);
-            for (int i = 0; i < MENU.length; i++) row(c, i, i == sel, MENU[i], null, i >= 2 && i <= 5 ? "›" : null, k(0xFF2A3A4C));
+            for (int i = 0; i < MENU.length; i++) row(c, i, i == sel, MENU[i], null, i >= 2 && i <= 6 ? "›" : null, k(0xFF2A3A4C));
         } else if (mode == M_SUB) {
             panelHeader(c, SUBT[subId], subId == 2 ? "OUVRIR  ›" : "CHANGER  ›");
             for (int i = 0; i < SUB[subId].length; i++) {
                 String ch = subChip(subId, i);
                 boolean off = ch.contains("COUP") || ch.contains("DÉSACT") || ch.equals("VEILLE ACTIVE");
-                if (subId == 3) rowD(c, i, i == sel, SUB[subId][i], SUBD3[i], ch, off ? MUTE : i == 7 && ch.equals("AUCUN") ? MUTE : CYAN);
+                if (subId == 3) rowD(c, i, i == sel, SUB[subId][i], SUBD3[i], ch, off ? MUTE : i == 8 && ch.equals("AUCUN") ? MUTE : CYAN);
                 else row(c, i, i == sel, SUB[subId][i], null, ch, ch.equals("›") ? k(0xFF2A3A4C) : off ? MUTE : CYAN);
             }
         } else if (mode == M_SENS) {
@@ -1811,7 +1843,7 @@ public class Dash extends View {
 
     private void openBrief() {
         brief = coach.brief(host.rides(), host.wind(), host.forecast(),
-                !Double.isNaN(s.lat) ? s.lat : 49.096, !Double.isNaN(s.lon) ? s.lon : 0.416, s.bat);
+                !Double.isNaN(s.lat) ? s.lat : 49.096, !Double.isNaN(s.lon) ? s.lon : 0.416, s.bat, host.route());
         mode = M_BRIEF;
     }
 
@@ -1839,6 +1871,7 @@ public class Dash extends View {
         if (i == 0) { path.reset(); path.moveTo(cx - 10, cy + 6); path.lineTo(cx - 3, cy - 1); path.lineTo(cx + 2, cy + 3); path.lineTo(cx + 10, cy - 7); c.drawPath(path, ps); }
         else if (i == 1) { c.drawLine(cx - 10, cy - 4, cx + 5, cy - 4, ps); c.drawLine(cx - 10, cy + 4, cx + 8, cy + 4, ps); c.drawLine(cx - 6, cy - 10, cx + 2, cy - 10, ps); }
         else if (i == 2) { c.drawCircle(cx - 1, cy, 9, pf); pf.setColor(k(0xFF141F2B)); c.drawCircle(cx + 5, cy - 4, 8, pf); }
+        else if (i == 4) { path.reset(); path.moveTo(cx - 9, cy + 9); path.cubicTo(cx - 9, cy - 1, cx + 4, cy + 5, cx + 3, cy - 3); path.cubicTo(cx + 2, cy - 8, cx + 9, cy - 9, cx + 9, cy - 9); c.drawPath(path, ps); }
         else { c.drawCircle(cx - 4, cy - 1, 5, pf); c.drawCircle(cx + 4, cy - 3, 6, pf); rf.set(cx - 10, cy - 1, cx + 10, cy + 4); c.drawRoundRect(rf, 2, 2, pf); c.drawLine(cx - 4, cy + 8, cx - 5, cy + 11, ps); c.drawLine(cx + 3, cy + 8, cx + 2, cy + 11, ps); }
         ps.setStrokeCap(Paint.Cap.BUTT);
     }
@@ -1854,7 +1887,8 @@ public class Dash extends View {
         y = briefItem(c, y, 0, roleCol(bf.formeRole), "FORME", bf.formeV, bf.formeRole == 3 ? TXT : roleCol(bf.formeRole), bf.formeX, true);
         y = briefItem(c, y, 1, CYAN, "VENT", bf.ventV, TXT, bf.ventX, true);
         y = briefItem(c, y, 2, ORANGE, "LUMIÈRE", bf.lumV, TXT, bf.lumX, true);
-        y = briefItem(c, y, 3, k(0xFF8A9BB0), "MÉTÉO", bf.metV, TXT, bf.metX, false);
+        y = briefItem(c, y, 3, k(0xFF8A9BB0), "MÉTÉO", bf.metV, TXT, bf.metX, bf.routeV != null);
+        if (bf.routeV != null) y = briefItem(c, y, 4, ORANGE, "PARCOURS", bf.routeV, TXT, bf.routeX, false);
         // conseil
         java.util.List<String> al = wrap(bf.advice, bc8, 25, 420);
         float bt = Math.min(y + 4, H - 64 - 24 - 40 - al.size() * 28), bb = bt + 40 + al.size() * 28;
@@ -1932,6 +1966,229 @@ public class Dash extends View {
     public void demoBrief() { mode = M_HOME; openBrief(); invalidate(); }
     public void demoRavito() { coach.demoSummary(); ravito = true; invalidate(); }
     public void demoAlertMenu() { mode = M_SUB; subId = 3; sel = 2; invalidate(); }
+
+    // ================================================================= parcours (navigation)
+
+    Route navRoute() { return host.route(); }
+
+    long eta(Route rt) {
+        double v = m.spdAvg() > 8 ? m.spdAvg() : 25;
+        return now() + (long) (rt.remaining() / 1000 / v * 3600000);
+    }
+
+    static String trunc(String t, int n) { return t == null ? "" : t.length() > n ? t.substring(0, n - 1) + "…" : t; }
+
+    static String fmtDist(double d) {
+        if (d < 1000) return Math.max(10, Math.round(d / 10) * 10) + " m";
+        return String.format(Locale.FRANCE, "%.1f km", d / 1000);
+    }
+
+    static String dirText(double a) {
+        String side = a > 0 ? "DROITE" : "GAUCHE";
+        double x = Math.abs(a);
+        return x < 70 ? "LÉGÈREMENT À " + side : x < 135 ? "À " + side : "ÉPINGLE À " + side;
+    }
+
+    private Route.Turn lastBeepTurn;
+
+    private void turnBeep() {
+        Route rt = navRoute();
+        if (rt == null || !rt.started || rt.offRoute || !state.equals("rec") || coach.sound() == 0 || !coach.on("nav")) return;
+        Route.Turn t = rt.nextTurn();
+        if (t == null) return;
+        double d = t.d - rt.along;
+        if (d < 170 && d > 40 && t != lastBeepTurn) { lastBeepTurn = t; host.alertBeep(false); }
+    }
+
+    /** flèche de direction : angle 0 = tout droit, > 0 à droite ; straight = flèche simple orientée */
+    private void turnArrow(Canvas c, float cx, float cy, float sz, double angle, int col, boolean straight) {
+        ps.setColor(col); pf.setColor(col); ps.setStrokeWidth(sz * 0.16f); ps.setStrokeCap(Paint.Cap.ROUND); ps.setStrokeJoin(Paint.Join.ROUND);
+        double a = Math.toRadians(Math.max(-165, Math.min(165, angle)));
+        float dx = (float) Math.sin(a), dy = (float) -Math.cos(a);
+        float ex, ey;
+        path.reset();
+        if (straight) {
+            path.moveTo(cx - dx * sz * 0.38f, cy - dy * sz * 0.38f);
+            ex = cx + dx * sz * 0.18f; ey = cy + dy * sz * 0.18f;
+            path.lineTo(ex, ey);
+        } else {
+            float jy = cy + sz * 0.05f;
+            path.moveTo(cx, cy + sz * 0.42f); path.lineTo(cx, jy);
+            ex = cx + dx * sz * 0.32f; ey = jy + dy * sz * 0.32f;
+            path.lineTo(ex, ey);
+        }
+        c.drawPath(path, ps);
+        float px = -dy, py = dx, hl = sz * 0.22f;
+        path.reset();
+        path.moveTo(ex + dx * hl, ey + dy * hl);
+        path.lineTo(ex + px * hl * 0.85f, ey + py * hl * 0.85f);
+        path.lineTo(ex - px * hl * 0.85f, ey - py * hl * 0.85f);
+        path.close();
+        c.drawPath(path, pf);
+        ps.setStrokeCap(Paint.Cap.BUTT); ps.setStrokeJoin(Paint.Join.MITER);
+    }
+
+    /** bandeau de navigation : toujours sur la carte, ailleurs à l'approche d'un virage ou hors parcours */
+    private void drawNav(Canvas c, long n) {
+        Route rt = navRoute();
+        if (rt == null || coach.current() != null) return;
+        Route.Turn tn = rt.started && !rt.offRoute ? rt.nextTurn() : null;
+        double td = tn != null ? tn.d - rt.along : 1e9;
+        boolean onMap = cur == P_MAP && n - pageT > 380;
+        if (!onMap && !rt.offRoute && td > 300) return;
+        int col = rt.offRoute || !rt.started ? ORANGE : CYAN;
+        float t = 52, b = 136, l = 10, r = 470;
+        pf.setColor(alpha(BG2, 200)); rf.set(l - 5, t - 5, r + 5, b + 5); c.drawRoundRect(rf, 20, 20, pf);
+        pf.setColor(TILE); rf.set(l, t, r, b); c.drawRoundRect(rf, 16, 16, pf);
+        ps.setColor(col); ps.setStrokeWidth(2); rf.set(l + 1, t + 1, r - 1, b - 1); c.drawRoundRect(rf, 15, 15, ps);
+        pf.setColor(col); rf.set(l + 8, t + 8, l + 84, b - 8); c.drawRoundRect(rf, 12, 12, pf);
+        int fg = (col == ORANGE || LIGHT) ? 0xFFFFFFFF : 0xFF06090D;
+        float ax = l + 46, ay = (t + b) / 2;
+        String big, sub;
+        if (!rt.started || rt.offRoute) {
+            turnArrow(c, ax, ay, 56, rt.rejoinBearing - s.bearing, fg, true);
+            big = rt.started ? "HORS PARCOURS" : "VERS LE DÉPART";
+            sub = (rt.started ? "tracé à " : "départ à ") + fmtDist(rt.off) + " · suis la flèche";
+        } else if (tn != null) {
+            turnArrow(c, ax, ay, 56, tn.angle, fg, false);
+            big = fmtDist(td);
+            sub = dirText(tn.angle);
+            Route.Turn t2 = rt.turnAfter(tn);
+            if (t2 != null && t2.d - tn.d < 300) sub += "  PUIS " + (t2.angle > 0 ? "DROITE" : "GAUCHE");
+        } else {
+            turnArrow(c, ax, ay, 56, 0, fg, false);
+            big = "TOUT DROIT";
+            sub = "jusqu'à l'arrivée";
+        }
+        float tx = l + 98;
+        boolean right = rt.started && !rt.offRoute;
+        float maxW = (right ? 330 : r - 14) - tx;
+        text(c, big, tx, t + 50, bc8, fit(big, bc8, 42, maxW, 24), TXT, Paint.Align.LEFT, .01f);
+        text(c, sub, tx, t + 74, bc7, fit(sub, bc7, 17, maxW, 12), rt.offRoute ? ORANGE : MUTE, Paint.Align.LEFT, .05f);
+        if (right) {
+            hair(c, 340, t + 14, 340, b - 14);
+            text(c, "RESTE", r - 14, t + 26, bc6, 14, MUTE, Paint.Align.RIGHT, .08f);
+            text(c, String.format(Locale.FRANCE, "%.1f", rt.remaining() / 1000), r - 14, t + 56, bc7, 30, CYAN, Paint.Align.RIGHT, 0);
+            text(c, "ARR. " + Coach.clock(eta(rt)), r - 14, t + 74, bc6, 13, MUTE, Paint.Align.RIGHT, .05f);
+        }
+    }
+
+    /** profil du parcours entre d0 et d1, coloré selon la pente, avec ta position */
+    private void drawRouteProfile(Canvas c, Route rt, double d0, double d1, float top, float bot, Route.Climb cl) {
+        d0 = Math.max(0, d0); d1 = Math.min(rt.length, d1);
+        if (d1 - d0 < 100) return;
+        int N = 120;
+        double mn = 1e9, mx = -1e9;
+        double[] e = new double[N + 1];
+        for (int i = 0; i <= N; i++) { e[i] = rt.eleAt(d0 + (d1 - d0) * i / N); mn = Math.min(mn, e[i]); mx = Math.max(mx, e[i]); }
+        if (mx - mn < 40) { double mid = (mx + mn) / 2; mn = mid - 20; mx = mid + 20; }
+        float L = 16, R = 464, T = top + 26, B = bot - 10;
+        for (int i = 0; i < N; i++) {
+            float x0 = L + (R - L) * i / N, x1 = L + (R - L) * (i + 1) / N;
+            float y0 = (float) (B - (e[i] - mn) / (mx - mn) * (B - T)), y1 = (float) (B - (e[i + 1] - mn) / (mx - mn) * (B - T));
+            double gr = 100 * (e[i + 1] - e[i]) / ((d1 - d0) / N);
+            boolean past = d0 + (d1 - d0) * (i + 0.5) / N < rt.along;
+            path.reset(); path.moveTo(x0, B); path.lineTo(x0, y0); path.lineTo(x1, y1); path.lineTo(x1, B); path.close();
+            pf.setColor(alpha(gcol(gr), past ? 90 : 225)); c.drawPath(path, pf);
+        }
+        // repères de la montée
+        if (cl != null) {
+            for (double dd : new double[]{cl.d0, cl.d1}) {
+                if (dd < d0 || dd > d1) continue;
+                float x = (float) (L + (R - L) * (dd - d0) / (d1 - d0));
+                pf.setColor(alpha(TXT, 90)); c.drawRect(x - 0.75f, T - 8, x + 0.75f, B, pf);
+            }
+            float xs = (float) (L + (R - L) * (Math.min(d1, cl.d1) - d0) / (d1 - d0));
+            text(c, "SOMMET " + Math.round(rt.eleAt(cl.d1)) + " m", Math.min(R, xs), T - 10, bc7, 14, TXT, xs > 380 ? Paint.Align.RIGHT : Paint.Align.CENTER, .05f);
+        }
+        float xp = (float) (L + (R - L) * (rt.along - d0) / (d1 - d0));
+        float yp = (float) (B - (rt.eleAt(rt.along) - mn) / (mx - mn) * (B - T));
+        pf.setColor(INK); c.drawCircle(xp, yp, 9, pf);
+        ps.setColor(BG2); ps.setStrokeWidth(4); c.drawCircle(xp, yp, 9, ps);
+    }
+
+    // ---------------------------------------------------------------- liste des parcours
+    private java.util.List<java.io.File> rFiles = new java.util.ArrayList<>();
+    private int rSel = 0, rBack = M_HOME;
+    private static final java.util.HashMap<String, String> rDesc = new java.util.HashMap<>();
+
+    private void openRoutes(int back) {
+        rBack = back; rSel = 0; mode = M_ROUTES;
+        rFiles = host.routeFiles();
+        Route cur0 = host.route();
+        for (int i = 0; i < rFiles.size(); i++) if (cur0 != null && rFiles.get(i).getAbsolutePath().equals(cur0.path)) rSel = i;
+        final java.util.List<java.io.File> todo = new java.util.ArrayList<>(rFiles);
+        new Thread(() -> {
+            for (java.io.File f : todo) {
+                String key = f.getAbsolutePath() + f.lastModified();
+                if (rDesc.containsKey(key)) continue;
+                String d;
+                try {
+                    Route r = Route.load(f);
+                    d = String.format(Locale.FRANCE, "%.1f km · D+ %d m · %d montée%s", r.length / 1000, Math.round(r.gain), r.climbs.size(), r.climbs.size() > 1 ? "s" : "")
+                            + "|" + r.name;
+                } catch (Throwable e) { d = "fichier illisible|" + f.getName(); }
+                rDesc.put(key, d);
+                postInvalidate();
+            }
+        }).start();
+    }
+
+    private boolean isActive(java.io.File f) { Route r = host.route(); return r != null && f.getAbsolutePath().equals(r.path); }
+
+    private void routeToggle(int i) {
+        if (i < 0 || i >= rFiles.size()) return;
+        java.io.File f = rFiles.get(i);
+        if (isActive(f)) { host.clearRoute(); toast("PARCOURS RETIRÉ", AMBER); return; }
+        String err = host.loadRoute(f);
+        if (err != null) { toast("FICHIER ILLISIBLE", ORANGE); return; }
+        Route r = host.route();
+        toast(String.format(Locale.FRANCE, "PARCOURS CHARGÉ · %.0f KM", r.length / 1000), CYAN);
+        mode = rBack; if (rBack == M_MENU) sel = 2;
+    }
+
+    private void routesButton(String b) {
+        int n = rFiles.size();
+        if (b.equals("next") && n > 0) rSel = (rSel + 1) % n;
+        else if (b.equals("prev") && n > 0) rSel = (rSel + n - 1) % n;
+        else if (b.equals("lap")) { mode = rBack; if (rBack == M_MENU) sel = 2; }
+        else if (b.equals("startstop")) routeToggle(rSel);
+    }
+
+    private int rStart() {
+        int max = Math.max(1, (int) ((H - 74 - (ROW0 - 30 + ROWH)) / ROWH));
+        return Math.max(0, Math.min(rSel - max + 1, rFiles.size() - max));
+    }
+
+    private void routesTap(float x, float y) {
+        if (y > H - 64) { routesButton(x < 240 ? "lap" : "startstop"); return; }
+        int i = (int) Math.floor((y - (ROW0 - 30)) / ROWH), k = rStart() + i - 1;
+        if (i >= 1 && k < rFiles.size()) { rSel = k; routeToggle(k); }
+    }
+
+    private void drawRoutes(Canvas c) {
+        String act = rFiles.isEmpty() ? null : isActive(rFiles.get(Math.min(rSel, rFiles.size() - 1))) ? "RETIRER  ✕" : "CHARGER  ›";
+        panelHeader(c, "PARCOURS", act);
+        text(c, "Fichiers .gpx des dossiers Download et NCT/routes", 24, 84, b6, 14, MUTE, Paint.Align.LEFT, 0);
+        if (rFiles.isEmpty()) {
+            String[] help = {"Aucun parcours trouvé.", "", "Exporte ton parcours en .gpx depuis Strava,", "Komoot, OpenRunner… et télécharge-le avec",
+                    "Chrome sur le compteur : il arrive dans", "le dossier Download, et il apparaît ici."};
+            float y = H / 2 - 70;
+            for (int i = 0; i < help.length; i++) { text(c, help[i], 240, y, b6, i == 0 ? 19 : 16, i == 0 ? TXT : MUTE, Paint.Align.CENTER, 0); y += i == 0 ? 20 : 24; }
+            return;
+        }
+        int max = Math.max(1, (int) ((H - 74 - (ROW0 - 30 + ROWH)) / ROWH)), st = rStart();
+        for (int i = st; i < Math.min(rFiles.size(), st + max); i++) {
+            java.io.File f = rFiles.get(i);
+            String d = rDesc.get(f.getAbsolutePath() + f.lastModified());
+            String name = d != null && d.contains("|") ? d.substring(d.indexOf('|') + 1) : f.getName().replaceAll("(?i)\\.gpx$", "");
+            String desc = d != null ? d.substring(0, d.indexOf('|')) : "lecture…";
+            boolean act2 = isActive(f);
+            rowD(c, i - st + 1, i == rSel, trunc(name, 24).toUpperCase(Locale.FRANCE), desc, act2 ? "ACTIF" : "CHARGER", act2 ? CYAN : k(0xFF5F7A94));
+        }
+    }
+
+    public void demoRoutes() { openRoutes(M_HOME); invalidate(); }
 
     // ---------------------------------------------------------------- utilitaires
 

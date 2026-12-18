@@ -145,6 +145,30 @@ public class MapHolder {
         }
     }
 
+    private Polyline routeLine;
+
+    /** affiche (ou retire avec null) le tracé du parcours sous la trace roulée */
+    public void setRoute(Route r) {
+        if (!ready || view == null) return;
+        try {
+            if (routeLine != null) { view.getLayerManager().getLayers().remove(routeLine); routeLine = null; }
+            if (r == null) { view.getLayerManager().redrawLayers(); return; }
+            Paint p = AndroidGraphicFactory.INSTANCE.createPaint();
+            p.setColor(Dash.LIGHT ? 0xD9E24A17 : 0xD9E85022);
+            p.setStrokeWidth(11);
+            p.setStyle(Style.STROKE);
+            routeLine = new Polyline(p, AndroidGraphicFactory.INSTANCE);
+            List<LatLong> ll = new ArrayList<>();
+            for (int i = 0; i < r.n; i += 2) ll.add(new LatLong(r.lat[i], r.lon[i]));
+            ll.add(new LatLong(r.lat[r.n - 1], r.lon[r.n - 1]));
+            routeLine.getLatLongs().addAll(ll);
+            // le tracé passe sous la trace roulée
+            if (track != null) view.getLayerManager().getLayers().remove(track);
+            view.getLayerManager().getLayers().add(routeLine);
+            if (track != null) view.getLayerManager().getLayers().add(track);
+        } catch (Throwable t) { Log.e(TAG, "parcours", t); }
+    }
+
     public void setVisible(boolean on) {
         visible = on;
         if (view != null) view.setVisibility(on && ready ? View.VISIBLE : View.INVISIBLE);

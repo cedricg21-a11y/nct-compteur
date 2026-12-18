@@ -78,6 +78,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         ride = Ride.get(this);
         ride.autoPause = cfg.getBoolean("autopause", true);
         if (getIntent().getStringExtra("demo") != null) { startDemo(); return; }
+        restoreRoute();
         ride.attach(this);
         // service de premier plan : capteurs et GPS restent actifs écran éteint
         try { startService(new android.content.Intent(this, RideService.class)); } catch (Exception ignored) {}
@@ -93,13 +94,20 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
     private void startDemo() {
         sim = new Sim();
         int ff = getIntent().getIntExtra("ff", 0), lapAt = getIntent().getIntExtra("lap", -1);
+        int rt = getIntent().getIntExtra("route", -1);
+        if (rt >= 0) { route = Route.demo(ff, rt); if (map != null) map.setRoute(route); }
+        else route = null;
         if (getIntent().getStringExtra("splash") == null) dash.skipSplash();
         dash.quiet = true;
         for (int i = 0; i < ff; i++) {
             Ride.Sample smp = sim.step();
+            if (route != null && i > ff - 30) route.update(smp.lat, smp.lon);
             dash.onSample(smp);
             if (map != null && i > ff - 600) map.update(smp);
             if (lapAt > 0 && sim.time() % lapAt == 0) dash.newLapQuiet();
+        }
+        if (route != null && getIntent().getStringExtra("offr") != null) {
+            route.started = true; route.offRoute = true; route.off = 140; route.rejoinBearing = (sim.step().bearing + 215) % 360;
         }
         dash.quiet = getIntent().getStringExtra("toast") == null;
         dash.goDash();
@@ -112,6 +120,14 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         if (md == 12) dash.demoBrief();
         if (md == 13) dash.demoRavito();
         if (md == 14) dash.demoAlertMenu();
+        if (md == 15) {
+            try {
+                Route d1 = Route.demo(1000, 0); d1.writeGpx(new java.io.File(android.os.Environment.getExternalStorageDirectory(), "NCT/routes/Boucle du Pays d'Auge.gpx"));
+                Route d2 = Route.demo(400, 0); d2.name = "Sortie café Lisieux"; d2.writeGpx(new java.io.File(android.os.Environment.getExternalStorageDirectory(), "NCT/routes/cafe-lisieux.gpx"));
+                Route d3 = Route.demo(2500, 0); d3.name = "Col de la Croix-Rouge, version longue"; d3.writeGpx(new java.io.File(android.os.Environment.getExternalStorageDirectory(), "Download/croix-rouge.gpx"));
+            } catch (Exception e) { android.util.Log.e("NCT-ROUTE", "démo", e); }
+            dash.goHome(); dash.demoRoutes();
+        }
         String al = getIntent().getStringExtra("alert");
         if (al != null) dash.demoAlert(al);
         if (md == 8) { dash.quiet = false; sim.state = "pause"; dash.onSample(sim.step()); }
@@ -218,6 +234,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
     // ------------------------------------------------------------ Ride.Ui
 
     @Override public void sample(Ride.Sample s) {
+        if (route != null && s.sGps && !Double.isNaN(s.lat)) route.update(s.lat, s.lon);
         if (dash != null) dash.onSample(s);
         if (map != null) map.update(s);
         if (wind != null && sim == null) wind.maybeRefresh(Double.isNaN(s.lat) ? 49.096 : s.lat, Double.isNaN(s.lon) ? 0.416 : s.lon);
@@ -238,6 +255,33 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
 
     @Override public void radarClear() { if (radarSound()) playAlarm(clearId, 900); }
     @Override public void radarBeep() { if (radarSound()) playAlarm(radarId, 900); }
+    // ------------------------------------------------------------ parcours
+    private Route route;
+
+    @Override public Route route() { return route; }
+    @Override public java.util.List<java.io.File> routeFiles() { return Route.files(); }
+    @Override public String loadRoute(java.io.File f) {
+        try {
+            Route r = Route.load(f);
+            route = r;
+            cfg.edit().putString("route", f.getAbsolutePath()).apply();
+            if (map != null) map.setRoute(r);
+            return null;
+        } catch (Throwable e) { return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(); }
+    }
+    @Override public void clearRoute() {
+        route = null; cfg.edit().remove("route").apply();
+        if (map != null) map.setRoute(null);
+    }
+
+    private void restoreRoute() {
+        String p = cfg.getString("route", null);
+        if (p == null) return;
+        java.io.File f = new java.io.File(p);
+        if (!f.exists()) { cfg.edit().remove("route").apply(); return; }
+        try { route = Route.load(f); if (map != null) map.setRoute(route); } catch (Throwable ignored) {}
+    }
+
     @Override public void alertBeep(boolean critical) { playAlarm(critical ? radarId : clearId, 900); }
     @Override public Wind forecast() { return wind; }
     @Override public android.content.SharedPreferences alertPrefs() { return getSharedPreferences("alerts", MODE_PRIVATE); }
