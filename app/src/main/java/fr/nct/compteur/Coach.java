@@ -678,8 +678,8 @@ public class Coach {
             for (JSONObject r : rides) { double sp = r.optDouble("spd", 0); if (sp > 10) { v += sp; nv++; } if (nv >= 10) break; }
             double spd = nv > 0 ? v / nv : 25;
             spd = Math.max(15, spd - route.gain / Math.max(1, route.length / 1000) * 0.6);     // le dénivelé ralentit
-            long dur = (long) (route.length / 1000 / spd * 3600);
-            long eta = now + dur * 1000;
+            long rdur = (long) (route.length / 1000 / spd * 3600);
+            long reta = now + rdur * 1000;
             b.routeV = route.name.length() > 26 ? route.name.substring(0, 25) + "…" : route.name;
             StringBuilder rx = new StringBuilder(String.format(Locale.FRANCE, "%.1f km · D+ %d m · %d montée%s. ", route.length / 1000, Math.round(route.gain),
                     route.climbs.size(), route.climbs.size() > 1 ? "s" : ""));
@@ -687,12 +687,12 @@ public class Coach {
                 double[] ex = route.windExposure(0, route.length, w[0], w[1]);
                 rx.append("Vent de face sur ").append(Math.round(ex[0] * 100)).append(" % du tracé. ");
             }
-            rx.append("Arrivée vers ").append(clock(eta));
-            if (set > now) rx.append(eta < set - 10 * 60000L ? " (avant la nuit)." : " : après la nuit, prévois tes lumières.");
+            rx.append("Arrivée vers ").append(clock(reta));
+            if (set > now) rx.append(reta < set - 10 * 60000L ? " (avant la nuit)." : " : après la nuit, prévois tes lumières.");
             else rx.append(".");
             b.routeX = rx.toString();
-            b.advice = (set > now && eta > set) ? "Parcours de " + hm(dur) + " : pars vite ou raccourcis, la nuit tombe à " + clock(set) + "."
-                    : "Parcours de " + hm(dur) + (w != null && w[1] >= 10 ? ", gère le vent de face" : "") + ", arrivée vers " + clock(eta) + ".";
+            b.advice = (set > now && reta > set) ? "Parcours de " + hm(rdur) + " : pars vite ou raccourcis, la nuit tombe à " + clock(set) + "."
+                    : "Parcours de " + hm(rdur) + (w != null && w[1] >= 10 ? ", gère le vent de face" : "") + ", arrivée vers " + clock(reta) + ".";
         }
         return b;
     }
