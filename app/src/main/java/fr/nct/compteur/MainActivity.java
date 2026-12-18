@@ -61,12 +61,14 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
                         .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build();
         radarId = sounds.load(this, R.raw.radar, 1);
         clearId = sounds.load(this, R.raw.clear, 1);
+        String lx = getIntent().getStringExtra("light");
+        Dash.applyTheme(lx != null ? lx.equals("1") : cfg.getBoolean("light", false));
         dash = new Dash(this, this);
         try { dash.version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) {}
         dash.setCfg(cfg.getInt("ftp", 250), cfg.getInt("hrMax", 185), cfg.getFloat("weight", 72f));
         dash.m.cda = cfg.getFloat("cda", 0.32f);
-        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
-        root.setBackgroundColor(0xFF090E14);
+        root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(Dash.BG);
         map = new MapHolder(this);
         if (map.view != null) root.addView(map.view);
         root.addView(dash);
@@ -188,7 +190,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
 
     @Override public void onBackPressed() {
         // on ne quitte pas pendant une sortie
-        if (ride != null && !ride.state.equals("idle")) { dash.toast("SORTIE EN COURS", 0xFFFFB02E); return; }
+        if (ride != null && !ride.state.equals("idle")) { dash.toast("SORTIE EN COURS", Dash.AMBER); return; }
         super.onBackPressed();
     }
 
@@ -381,7 +383,17 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
 
     @Override public void openAndroidSettings() {
         try { startActivity(new android.content.Intent(android.provider.Settings.ACTION_SETTINGS)); }
-        catch (Exception e) { dash.toast("PARAMÈTRES INDISPONIBLES", 0xFFE85022); }
+        catch (Exception e) { dash.toast("PARAMÈTRES INDISPONIBLES", Dash.ORANGE); }
+    }
+
+    private android.widget.FrameLayout root;
+
+    @Override public void setLight(boolean light) {
+        cfg.edit().putBoolean("light", light).apply();
+        Dash.applyTheme(light);
+        if (root != null) root.setBackgroundColor(Dash.BG);
+        if (map != null) map.applyTheme();
+        dash.themeChanged();
     }
 
     @Override public void quitApp() {

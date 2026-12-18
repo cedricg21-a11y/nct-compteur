@@ -36,6 +36,37 @@ public class MapHolder {
     private long userTouchT = 0;
     private boolean visible;
     private LatLong lastPos;
+    private MapDataStore store;
+    private Activity act;
+    private TileRendererLayer tiles;
+    private TileCache tilesCache;
+    private Paint trackPaint;
+
+    /** couche de tuiles avec le thème courant (sombre ou clair), insérée à l'index donné */
+    private void addTiles(Activity a, int index) {
+        boolean light = Dash.LIGHT;
+        TileCache cache = AndroidUtil.createTileCache(a, light ? "nctmap-clair" : "nctmap",
+                view.getModel().displayModel.getTileSize(), 1f, view.getModel().frameBufferModel.getOverdrawFactor());
+        TileRendererLayer layer = new TileRendererLayer(cache, store, view.getModel().mapViewPosition, AndroidGraphicFactory.INSTANCE);
+        XmlRenderTheme th = null;
+        try { th = new org.mapsforge.map.android.rendertheme.AssetsRenderTheme(a.getAssets(), "", light ? "nct-light.xml" : "nct-dark.xml"); }
+        catch (Throwable t) { Log.e(TAG, "thème NCT", t); }
+        layer.setXmlRenderTheme(th != null ? th : theme());
+        try { view.getModel().displayModel.setBackgroundColor(light ? 0xFFEEF0EC : 0xFF0C1219); } catch (Throwable ignored) {}
+        view.getLayerManager().getLayers().add(index, layer);
+        tiles = layer; tilesCache = cache;
+    }
+
+    /** change le thème de la carte (sombre / clair) sans recharger les fichiers */
+    public void applyTheme() {
+        if (!ready || view == null || store == null) return;
+        try {
+            if (tiles != null) { view.getLayerManager().getLayers().remove(tiles); try { tilesCache.destroy(); } catch (Throwable ignored) {} }
+            addTiles(act, 0);
+            if (trackPaint != null) trackPaint.setColor(Dash.LIGHT ? 0xFF00A58F : 0xFF00E5C8);
+            view.getLayerManager().redrawLayers();
+        } catch (Throwable t) { Log.e(TAG, "thème", t); }
+    }
 
     public MapHolder(Activity a) {
         try {
@@ -68,18 +99,12 @@ public class MapHolder {
             for (File f : files) multi.addMapDataStore(new MapFile(f), false, false);
             store = multi;
         }
-        TileCache cache = AndroidUtil.createTileCache(a, "nctmap",
-                view.getModel().displayModel.getTileSize(), 1f, view.getModel().frameBufferModel.getOverdrawFactor());
-        TileRendererLayer layer = new TileRendererLayer(cache, store, view.getModel().mapViewPosition, AndroidGraphicFactory.INSTANCE);
-        XmlRenderTheme th = null;
-        try { th = new org.mapsforge.map.android.rendertheme.AssetsRenderTheme(a.getAssets(), "", "nct-dark.xml"); }
-        catch (Throwable t) { Log.e(TAG, "thème NCT", t); }
-        layer.setXmlRenderTheme(th != null ? th : theme());
-        try { view.getModel().displayModel.setBackgroundColor(0xFF0C1219); } catch (Throwable ignored) {}
-        view.getLayerManager().getLayers().add(layer);
+        this.store = store; this.act = a;
+        addTiles(a, 0);
 
         Paint p = AndroidGraphicFactory.INSTANCE.createPaint();
-        p.setColor(0xFF00E5C8);
+        p.setColor(Dash.LIGHT ? 0xFF00A58F : 0xFF00E5C8);
+        trackPaint = p;
         p.setStrokeWidth(7);
         p.setStyle(Style.STROKE);
         track = new Polyline(p, AndroidGraphicFactory.INSTANCE);

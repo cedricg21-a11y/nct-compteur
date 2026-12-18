@@ -63,6 +63,7 @@ public class Dash extends View {
         int brightness();          // -1 = auto (système), sinon 1..100
         void setBrightness(int pct);
         void quitApp();
+        void setLight(boolean light);   // thème clair / sombre (mémorisé)
     }
 
     // ---------------------------------------------------------------- menus
@@ -74,7 +75,7 @@ public class Dash extends View {
     static final String[] MENU = {"CAPTEURS", "PROFIL", "SORTIE", "ÉCRAN ET SONS", "CONNEXIONS", "BOUTONS", "QUITTER"};
     static final String[][] SUB = {
             {"PAUSE AUTOMATIQUE"},
-            {"LUMINOSITÉ", "ALERTES RADAR"},
+            {"LUMINOSITÉ", "THÈME", "ALERTES RADAR"},
             {"WI-FI", "BLUETOOTH", "PARAMÈTRES ANDROID"}};
     static final String[] SUBT = {"SORTIE", "ÉCRAN ET SONS", "CONNEXIONS"};
     static final int M_SUB = 6;
@@ -174,6 +175,8 @@ public class Dash extends View {
                 int curB = host.brightness(), k = 0;
                 for (int j = 0; j < BRIGHT.length; j++) if (BRIGHT[j] == curB) k = j;
                 host.setBrightness(BRIGHT[(k + 1) % BRIGHT.length]);
+            } else if (i == 1) {
+                host.setLight(!LIGHT);
             } else { host.setRadarSound(!host.radarSound()); if (host.radarSound()) host.radarBeep(); }
         } else {
             if (i == 0) host.openSettings(android.provider.Settings.ACTION_WIFI_SETTINGS);
@@ -187,14 +190,62 @@ public class Dash extends View {
         if (id == 0) return host.autoPause() ? "ACTIVÉE" : "DÉSACTIVÉE";
         if (id == 1) {
             if (i == 0) { int b = host.brightness(); return b < 0 ? "AUTO" : b + " %"; }
+            if (i == 1) return LIGHT ? "CLAIR" : "SOMBRE";
             return host.radarSound() ? "SON ACTIVÉ" : "SON COUPÉ";
         }
         return "›";
     }
 
     // couleurs
-    static final int BG = 0xFF090E14, TILE = 0xFF0E151E, LINE = 0xFF1A2532, MUTE = 0xFF6C7D90, TXT = 0xFFEEF3F7,
-            CYAN = 0xFF00E5C8, ORANGE = 0xFFE85022, AMBER = 0xFFFFB02E, DIM = 0xFF3D4D5F;
+    // couleurs : thème sombre (d'origine) ou clair, commutable à chaud
+    static boolean LIGHT;
+    static int BG, TILE, LINE, MUTE, TXT, CYAN, ORANGE, AMBER, DIM, HAIR, BG2, DARKBAND, HRC, INK, PAPER;
+    static { applyTheme(false); }
+
+    /** équivalents clairs des couleurs sombres (RVB) */
+    private static final HashMap<Integer, Integer> LMAP = new HashMap<>();
+    static {
+        int[][] m = {
+                {0x090E14, 0xF6F8FA}, {0x0E151E, 0xFFFFFF}, {0x1A2532, 0xD9E0E7}, {0x6C7D90, 0x5A6878}, {0xEEF3F7, 0x0B1118},
+                {0x00E5C8, 0x00A58F}, {0xE85022, 0xE24A17}, {0xFFB02E, 0xE08600}, {0x3D4D5F, 0x8A97A5}, {0x1C2836, 0xD3DBE3},
+                {0x06090D, 0xF6F8FA}, {0x0C131B, 0xFFFFFF}, {0x0F2A27, 0xDDF3EF}, {0x3A1409, 0xFBE3DA}, {0x13202B, 0xE4F4F1},
+                {0x3A4858, 0xB0BBC6}, {0xFF6B3D, 0xE0362C}, {0x111A24, 0xE6EBF0}, {0x2A3A4C, 0xA9B6C3}, {0x8A9BB0, 0x5E6D7D},
+                {0x141F2B, 0xE1E7EC}, {0x9BE36A, 0x3FA31C}, {0x0C1219, 0xEEF0EC}, {0x141D27, 0xE3E8ED}, {0xFFD23E, 0xD1A000},
+                {0xFF8A2E, 0xE8701C}, {0xFF7A2E, 0xE8641C}, {0x2A3746, 0xC2CCD6}, {0xB5C2CF, 0x3A4654}, {0x5FE0A0, 0x2FBF7A},
+                {0x1C2A38, 0xDCE3EA}, {0x5F7A94, 0x6A7F93}, {0x2E3B4A, 0xB8C2CC}, {0x120E06, 0xFFF6E6}};
+        for (int[] x : m) LMAP.put(x[0], x[1]);
+    }
+
+    /** couleur adaptée au thème courant (l'opacité est conservée) */
+    static int k(int c) {
+        if (!LIGHT) return c;
+        Integer l = LMAP.get(c & 0xFFFFFF);
+        return l == null ? c : (c & 0xFF000000) | l;
+    }
+
+    static void applyTheme(boolean light) {
+        LIGHT = false;
+        BG = 0xFF090E14; TILE = 0xFF0E151E; LINE = 0xFF1A2532; MUTE = 0xFF6C7D90; TXT = 0xFFEEF3F7;
+        CYAN = 0xFF00E5C8; ORANGE = 0xFFE85022; AMBER = 0xFFFFB02E; DIM = 0xFF3D4D5F;
+        HAIR = 0xFF1C2836; BG2 = 0xFF06090D; DARKBAND = 0xFF0C131B; HRC = 0xFFFF6B3D;
+        INK = 0xFFFFFFFF; PAPER = 0xFF06090D;   // pastilles : intérieur / contour
+        if (!light) return;
+        LIGHT = true;
+        BG = k(BG); TILE = k(TILE); LINE = k(LINE); MUTE = k(MUTE); TXT = k(TXT); CYAN = k(CYAN); ORANGE = k(ORANGE);
+        AMBER = k(AMBER); DIM = k(DIM); HAIR = k(HAIR); BG2 = k(BG2); DARKBAND = k(DARKBAND); HRC = k(HRC);
+        INK = 0xFF0B1118; PAPER = 0xFFFFFFFF;
+    }
+
+    /** à appeler après un changement de thème */
+    public void themeChanged() {
+        logoFilter();
+        lastZone = -1;
+        invalidate();
+    }
+
+    private void logoFilter() {
+        pb.setColorFilter(LIGHT ? new android.graphics.PorterDuffColorFilter(TXT, android.graphics.PorterDuff.Mode.SRC_IN) : null);
+    }
 
     static final String[] PAGES = {"LIVE", "CARTE", "EFFORT", "GRIMPÉE", "TOUR"};
     static final int P_MAP = 1;
@@ -245,8 +296,9 @@ public class Dash extends View {
         bc5 = tf(c, "bc-500"); bc6 = tf(c, "bc-600"); bc7 = tf(c, "bc-700"); bc8 = tf(c, "bc-800");
         b6 = tf(c, "b-600"); b7 = tf(c, "b-700");
         logo = bmp(c, "logo.png"); logoNct = bmp(c, "logo-nct.png");
+        logoFilter();
         ps.setStyle(Paint.Style.STROKE);
-        arcGrad = new LinearGradient(60, 0, 420, 0, new int[]{CYAN, 0xFF9BE36A, AMBER, ORANGE}, new float[]{0, .55f, .75f, 1}, Shader.TileMode.CLAMP);
+        arcGrad = new LinearGradient(60, 0, 420, 0, new int[]{CYAN, k(0xFF9BE36A), AMBER, ORANGE}, new float[]{0, .55f, .75f, 1}, Shader.TileMode.CLAMP);
         buildIcons();
         setBackground(null);
         s.state = "idle"; s.bat = -1;
@@ -299,7 +351,7 @@ public class Dash extends View {
         int z = m.zoneOf(p3);
         if (z != lastZone) {
             if (lastZone >= 0) zoneFlashT = now();
-            lastZone = z; zoneCol = Metrics.ZCOL[z];
+            lastZone = z; zoneCol = k(Metrics.ZCOL[z]);
         }
         invalidate();
     }
@@ -385,8 +437,8 @@ public class Dash extends View {
     }
 
     private void drawPauseMenu(Canvas c, long n) {
-        pf.setColor(0xF7090E14); c.drawRect(0, 0, 480, H, pf);
-        pf.setShader(new RadialGradient(240, 140, 360, 0x33FFB02E, 0x00000000, Shader.TileMode.CLAMP));
+        pf.setColor(k(0xF7090E14)); c.drawRect(0, 0, 480, H, pf);
+        pf.setShader(new RadialGradient(240, 140, 360, k(0x33FFB02E), k(0x00000000), Shader.TileMode.CLAMP));
         c.drawRect(0, 0, 480, H, pf); pf.setShader(null);
         text(c, state.equals("auto") ? "ARRÊT" : "PAUSE", 240, 104, bc8, 56, AMBER, Paint.Align.CENTER, .1f);
         if (state.equals("auto")) text(c, "pause automatique — repars pour reprendre", 240, 160, b6, 14, DIM, Paint.Align.CENTER, 0);
@@ -399,12 +451,12 @@ public class Dash extends View {
             boolean on = i == pauseSel;
             float t = t0 + i * (rh + 10), b = t + rh;
             boolean armed = i == 3 && now() - delArmed < 4000;
-            pf.setColor(i == 0 ? (on ? CYAN : 0xFF0F2A27) : armed ? 0xFF3A1409 : on ? 0xFF13202B : TILE);
+            pf.setColor(i == 0 ? (on ? CYAN : k(0xFF0F2A27)) : armed ? k(0xFF3A1409) : on ? k(0xFF13202B) : TILE);
             rf.set(12, t, 468, b); c.drawRoundRect(rf, 16, 16, pf);
-            ps.setColor(on ? (i == 3 ? ORANGE : i == 0 ? 0xFFFFFFFF : CYAN) : LINE); ps.setStrokeWidth(on ? 2.5f : 1); c.drawRoundRect(rf, 16, 16, ps);
+            ps.setColor(on ? (i == 3 ? ORANGE : i == 0 ? INK : CYAN) : LINE); ps.setStrokeWidth(on ? 2.5f : 1); c.drawRoundRect(rf, 16, 16, ps);
             int tc = i == 0 ? (on ? BG : CYAN) : col[i];
             text(c, PAUSE[i], 30, t + 46, bc8, i == 0 ? 34 : 26, armed ? ORANGE : tc, Paint.Align.LEFT, .04f);
-            text(c, sub[i], 30, t + 70, b6, 14, i == 0 && on ? 0xBF090E14 : MUTE, Paint.Align.LEFT, 0);
+            text(c, sub[i], 30, t + 70, b6, 14, i == 0 && on ? k(0xBF090E14) : MUTE, Paint.Align.LEFT, 0);
             text(c, "›", 448, t + 56, bc8, 36, i == 0 && on ? BG : DIM, Paint.Align.RIGHT, 0);
         }
         footBtns(c, "‹  DONNÉES", "VALIDER  ›");
@@ -523,7 +575,6 @@ public class Dash extends View {
 
     // ================================================================= style validé (nov. 2026)
     static final float HDR = 46, BAND = 104;
-    static final int HAIR = 0xFF1C2836, BG2 = 0xFF06090D, DARKBAND = 0xFF0C131B;
 
     float mapBottom() { return H - BAND - 90; }
     float pivotY() { return HDR + (mapBottom() - HDR) * 0.62f; }
@@ -555,9 +606,9 @@ public class Dash extends View {
         // capteurs
         float ix = bx - 40 - tw - 6;
         boolean blink = (now() / 500) % 2 == 0;
-        int off = blink ? 0xFF3A4858 : 0x553A4858;
+        int off = blink ? k(0xFF3A4858) : k(0x553A4858);
         icon(c, icPin, ix - 22, 13, s.sGps ? CYAN : off);
-        icon(c, icHeart, ix - 48, 13, s.sHr ? 0xFFFF6B3D : off);
+        icon(c, icHeart, ix - 48, 13, s.sHr ? HRC : off);
         icon(c, icBolt, ix - 74, 13, s.sPwr ? CYAN : off);
     }
 
@@ -567,7 +618,7 @@ public class Dash extends View {
         pf.setColor(DARKBAND); c.drawRect(0, y, 480, H, pf);
         pf.setColor(CYAN); c.drawRect(0, y, 480, y + 2, pf);
         boolean paused = state.equals("pause") || state.equals("auto");
-        int dc = state.equals("rec") ? ORANGE : paused ? AMBER : 0xFF3A4858;
+        int dc = state.equals("rec") ? ORANGE : paused ? AMBER : k(0xFF3A4858);
         boolean on = !state.equals("rec") || (now() / 600) % 2 == 0;
         pf.setColor(on ? dc : alpha(dc, 70)); c.drawCircle(23, y + 25, 5, pf);
         String l = state.equals("rec") ? "CHRONO" : state.equals("auto") ? "PAUSE AUTO" : state.equals("pause") ? "PAUSE" : "PRÊT";
@@ -642,16 +693,16 @@ public class Dash extends View {
         double wc = windCost();
         String wcs = Double.isNaN(wc) ? "--" : (wc >= 0 ? "+" : "−") + Math.round(Math.abs(wc));
         corner(c, false, top + 18, "VENT", wcs, Double.isNaN(wc) ? MUTE : wc >= 0 ? ORANGE : CYAN, " W", 46);
-        text(c, s.hr > 0 ? i0(v("hr")) : "--", 14, gridT - 22, bc8, 40, 0xFFFF6B3D, Paint.Align.LEFT, 0);
+        text(c, s.hr > 0 ? i0(v("hr")) : "--", 14, gridT - 22, bc8, 40, HRC, Paint.Align.LEFT, 0);
         text(c, "♥ BPM", 14, gridT - 6, bc6, 13, MUTE, Paint.Align.LEFT, .08f);
         text(c, i0(v("wbal")) + "%", 466, gridT - 22, bc8, 40, wcol(v("wbal")), Paint.Align.RIGHT, 0);
         text(c, "W'BAL", 466, gridT - 6, bc6, 13, MUTE, Paint.Align.RIGHT, .08f);
         c.save(); c.scale(kz, kz, cx, cy);
         // lunette
         ps.setStrokeCap(Paint.Cap.BUTT);
-        ps.setColor(0xFF111A24); ps.setStrokeWidth(18); c.drawCircle(cx, cy, R, ps);
+        ps.setColor(k(0xFF111A24)); ps.setStrokeWidth(18); c.drawCircle(cx, cy, R, ps);
         float hd = shownBearing;
-        ps.setColor(0xFF2A3A4C); ps.setStrokeWidth(2);
+        ps.setColor(k(0xFF2A3A4C)); ps.setStrokeWidth(2);
         for (int i = 0; i < 72; i++) {
             double a = Math.toRadians(i * 5 - hd);
             float l = i % 18 == 0 ? 14 : i % 6 == 0 ? 9 : 5;
@@ -663,32 +714,32 @@ public class Dash extends View {
             double a = Math.toRadians(i * 90 - hd);
             float x = cx + R * (float) Math.sin(a), y = cy - R * (float) Math.cos(a);
             pf.setColor(BG2); c.drawCircle(x, y, 12, pf);
-            text(c, card[i], x, y + 6, bc8, 18, i == 0 ? ORANGE : 0xFF8A9BB0, Paint.Align.CENTER, 0);
+            text(c, card[i], x, y + 6, bc8, 18, i == 0 ? ORANGE : k(0xFF8A9BB0), Paint.Align.CENTER, 0);
         }
         // arc de puissance
         float pr = 159;
         rf.set(cx - pr, cy - pr, cx + pr, cy + pr);
         ps.setStrokeCap(Paint.Cap.ROUND);
-        ps.setColor(0xFF141F2B); ps.setStrokeWidth(22); c.drawArc(rf, 139, 262, false, ps);
+        ps.setColor(k(0xFF141F2B)); ps.setStrokeWidth(22); c.drawArc(rf, 139, 262, false, ps);
         double tgt = Math.max(0, Math.min(1, v("pwr") / (m.ftp * 1.6)));
         arcShown += (tgt - arcShown) * 0.25;
         float sw = (float) (262 * arcShown);
         if (sw > 0.5f) {
             android.graphics.SweepGradient sg = new android.graphics.SweepGradient(cx, cy,
-                    new int[]{CYAN, CYAN, 0xFF9BE36A, AMBER, ORANGE, ORANGE}, new float[]{0, .01f, .55f * 262 / 360, .75f * 262 / 360, 262f / 360, 1});
+                    new int[]{CYAN, CYAN, k(0xFF9BE36A), AMBER, ORANGE, ORANGE}, new float[]{0, .01f, .55f * 262 / 360, .75f * 262 / 360, 262f / 360, 1});
             android.graphics.Matrix mx = new android.graphics.Matrix(); mx.setRotate(139, cx, cy); sg.setLocalMatrix(mx);
             ps.setShader(sg); c.drawArc(rf, 139, sw, false, ps); ps.setShader(null);
         }
         float[] hp = pt(cx, cy, 139 + sw, pr);
         pf.setColor(BG2); c.drawCircle(hp[0], hp[1], 15, pf);
-        pf.setColor(0xFFFFFFFF); c.drawCircle(hp[0], hp[1], 11, pf);
+        pf.setColor(INK); c.drawCircle(hp[0], hp[1], 11, pf);
         // arcs FC (gauche) et W'bal (droite)
         float ir = 138;
         rf.set(cx - ir, cy - ir, cx + ir, cy + ir);
         ps.setStrokeWidth(8);
-        ps.setColor(0xFF141F2B); c.drawArc(rf, 158.7f, 56.8f, false, ps); c.drawArc(rf, 21.3f, -56.8f, false, ps);
+        ps.setColor(k(0xFF141F2B)); c.drawArc(rf, 158.7f, 56.8f, false, ps); c.drawArc(rf, 21.3f, -56.8f, false, ps);
         double hrR = s.hr > 0 ? Math.max(0.02, Math.min(1, (s.hr - .5 * m.hrMax) / (.5 * m.hrMax))) : 0;
-        if (hrR > 0) { ps.setColor(0xFFFF6B3D); c.drawArc(rf, 158.7f, (float) (56.8 * hrR), false, ps); }
+        if (hrR > 0) { ps.setColor(k(0xFFFF6B3D)); c.drawArc(rf, 158.7f, (float) (56.8 * hrR), false, ps); }
         double wb = Math.max(0.02, v("wbal") / 100);
         ps.setColor(wcol(v("wbal"))); c.drawArc(rf, 21.3f, (float) (-56.8 * wb), false, ps);
         ps.setStrokeCap(Paint.Cap.BUTT);
@@ -740,7 +791,7 @@ public class Dash extends View {
         float t = HDR + 6, b = H - BAND - 6;
         int cnt = s.rDist.length;
         if (cnt == 0) {
-            pf.setColor(0x9900E5C8); rf.set(474, t, 480, b); c.drawRoundRect(rf, 3, 3, pf);
+            pf.setColor(k(0x9900E5C8)); rf.set(474, t, 480, b); c.drawRoundRect(rf, 3, 3, pf);
             return;
         }
         int near = 999; for (int d : s.rDist) near = Math.min(near, d);
@@ -748,11 +799,11 @@ public class Dash extends View {
         int col = danger ? ORANGE : AMBER;
         boolean pulse = (n / 250) % 2 == 0;
         // halo
-        pf.setShader(new LinearGradient(330, 0, 480, 0, 0x00000000, alpha(col, danger && pulse ? 170 : 120), Shader.TileMode.CLAMP));
+        pf.setShader(new LinearGradient(330, 0, 480, 0, k(0x00000000), alpha(col, danger && pulse ? 170 : 120), Shader.TileMode.CLAMP));
         c.drawRect(330, t, 480, b, pf); pf.setShader(null);
         // bande large
         float x0 = 440, x1 = 480;
-        pf.setColor(0xE606090D); rf.set(x0, t, x1 + 10, b); c.drawRoundRect(rf, 10, 10, pf);
+        pf.setColor(k(0xE606090D)); rf.set(x0, t, x1 + 10, b); c.drawRoundRect(rf, 10, 10, pf);
         pf.setColor(alpha(col, 70)); c.drawRoundRect(rf, 10, 10, pf);
         ps.setColor(col); ps.setStrokeWidth(3); rf.set(x0 + 1.5f, t + 1.5f, x1 + 10, b - 1.5f); c.drawRoundRect(rf, 10, 10, ps);
         // repères de distance
@@ -799,7 +850,7 @@ public class Dash extends View {
         float mb = mapBottom();
         boolean live = mapShown && cur == P_MAP;
         if (!live) {
-            pf.setColor(0xFF0C1219); c.drawRect(0, top, 480, mb, pf);
+            pf.setColor(k(0xFF0C1219)); c.drawRect(0, top, 480, mb, pf);
             if (!host.mapReady()) {
                 text(c, "AUCUNE CARTE TROUVÉE", 240, (top + mb) / 2 - 30, bc7, 26, TXT, Paint.Align.CENTER, .05f);
                 text(c, "Copie un fichier .map (Mapsforge)", 240, (top + mb) / 2 + 6, b6, 16, MUTE, Paint.Align.CENTER, 0);
@@ -807,17 +858,17 @@ public class Dash extends View {
                 text(c, host.mapInfo(), 240, (top + mb) / 2 + 66, b6, 13, DIM, Paint.Align.CENTER, 0);
             }
         } else {
-            pf.setShader(new LinearGradient(0, top, 0, top + 110, 0xEE06090D, 0x0006090D, Shader.TileMode.CLAMP));
+            pf.setShader(new LinearGradient(0, top, 0, top + 110, k(0xEE06090D), k(0x0006090D), Shader.TileMode.CLAMP));
             c.drawRect(0, top, 480, top + 110, pf);
-            pf.setShader(new LinearGradient(0, mb - 60, 0, mb, 0x0006090D, 0xEE06090D, Shader.TileMode.CLAMP));
+            pf.setShader(new LinearGradient(0, mb - 60, 0, mb, k(0x0006090D), k(0xEE06090D), Shader.TileMode.CLAMP));
             c.drawRect(0, mb - 60, 480, mb, pf); pf.setShader(null);
             float px = 240, py = pivotY();
             if (mapExplore) { float[] mp = host.mapPos(); if (mp != null) { px = mp[0] / sc; py = mp[1] / sc; } }
             drawWindRing(c, px, py);
             c.save(); c.translate(px, py); c.rotate(shownBearing - mapRot);
-            pf.setColor(0x5500E5C8); c.drawCircle(0, 0, 26, pf);
+            pf.setColor(k(0x5500E5C8)); c.drawCircle(0, 0, 26, pf);
             path.reset(); path.moveTo(0, -18); path.lineTo(13, 13); path.lineTo(0, 6); path.lineTo(-13, 13); path.close();
-            pf.setColor(0xFFFFFFFF); c.drawPath(path, pf);
+            pf.setColor(INK); c.drawPath(path, pf);
             ps.setColor(BG2); ps.setStrokeWidth(2.5f); ps.setStrokeJoin(Paint.Join.ROUND); c.drawPath(path, ps);
             c.restore();
             // coins : température / coût du vent
@@ -835,8 +886,8 @@ public class Dash extends View {
                 ps.setColor(TXT); ps.setStrokeWidth(2.5f); c.drawCircle(441, mb - 49, 7, ps); c.drawLine(446, mb - 44, 452, mb - 38, ps);
             }
             // petite boussole
-            pf.setColor(0xCC06090D); c.drawCircle(36, mb - 46, 20, pf);
-            ps.setColor(0xFF2A3A4C); ps.setStrokeWidth(1); c.drawCircle(36, mb - 46, 20, ps);
+            pf.setColor(k(0xCC06090D)); c.drawCircle(36, mb - 46, 20, pf);
+            ps.setColor(k(0xFF2A3A4C)); ps.setStrokeWidth(1); c.drawCircle(36, mb - 46, 20, ps);
             c.save(); c.rotate(-mapRot, 36, mb - 46);
             path.reset(); path.moveTo(36, mb - 63); path.lineTo(41, mb - 52); path.lineTo(31, mb - 52); path.close();
             pf.setColor(ORANGE); c.drawPath(path, pf);
@@ -848,20 +899,20 @@ public class Dash extends View {
         gridLines(c, mb, 1, 90);
         cell(c, 0, mb, "PUISSANCE", i0(v("pwr")), AMBER, null);
         cell(c, 1, mb, "VITESSE", f1(v("spd")), TXT, null);
-        cell(c, 2, mb, "FC", s.hr > 0 ? i0(v("hr")) : "--", 0xFFFF6B3D, null);
+        cell(c, 2, mb, "FC", s.hr > 0 ? i0(v("hr")) : "--", HRC, null);
     }
 
     private void roundBtn(Canvas c, float x, float y, String l) {
-        pf.setColor(0xCC06090D); c.drawCircle(x, y, 22, pf);
-        ps.setColor(0xFF2A3A4C); ps.setStrokeWidth(1); c.drawCircle(x, y, 22, ps);
+        pf.setColor(k(0xCC06090D)); c.drawCircle(x, y, 22, pf);
+        ps.setColor(k(0xFF2A3A4C)); ps.setStrokeWidth(1); c.drawCircle(x, y, 22, ps);
         if (l != null) text(c, l, x, y + 10, bc8, 28, TXT, Paint.Align.CENTER, 0);
     }
 
     private void drawWindRing(Canvas c, float px, float py) {
         float[] w = host.wind();
         float R = 54;
-        ps.setColor(0x9906090D); ps.setStrokeWidth(8); c.drawCircle(px, py, R, ps);
-        ps.setColor(0x66FFFFFF); ps.setStrokeWidth(1.5f); c.drawCircle(px, py, R, ps);
+        ps.setColor(k(0x9906090D)); ps.setStrokeWidth(8); c.drawCircle(px, py, R, ps);
+        ps.setColor(alpha(INK, 0x66)); ps.setStrokeWidth(1.5f); c.drawCircle(px, py, R, ps);
         if (w == null) return;
         double a = Math.toRadians(w[0] - mapRot);
         float x = px + R * (float) Math.sin(a), y = py - R * (float) Math.cos(a);
@@ -879,7 +930,7 @@ public class Dash extends View {
         ps.setStrokeWidth(26); ps.setStrokeCap(Paint.Cap.BUTT);
         rf.set(cx - R, cy - R, cx + R, cy + R);
         for (int i = 0; i < 40; i++) {
-            ps.setColor(i < on ? wc : 0xFF1A2532);
+            ps.setColor(i < on ? wc : k(0xFF1A2532));
             c.drawArc(rf, -90 + i * 9 + 1.2f, 6.6f, false, ps);
         }
         String p = i0(pct);
@@ -907,16 +958,16 @@ public class Dash extends View {
         float bx = 16, bw = 448;
         for (int i = 0; i < 7; i++) {
             float w = tot > 0 ? bw * m.zoneSec[i] / tot : (i == 0 ? bw : 0);
-            pf.setColor(tot > 0 ? Metrics.ZCOL[i] : 0xFF1A2532); c.drawRect(bx, zt + 36, bx + w, zt + 52, pf); bx += w;
+            pf.setColor(tot > 0 ? k(Metrics.ZCOL[i]) : k(0xFF1A2532)); c.drawRect(bx, zt + 36, bx + w, zt + 52, pf); bx += w;
         }
         float rowH = Math.max(20, (gridT - (zt + 62)) / 7f);
         int cz = Math.max(0, lastZone);
         for (int i = 0; i < 7; i++) {
             float y = zt + 62 + rowH * i + rowH / 2;
-            text(c, Metrics.ZN[i], 16, y + 6, bc7, 18, Metrics.ZCOL[i], Paint.Align.LEFT, 0);
-            pf.setColor(0xFF141D27); rf.set(52, y - 4, 404, y + 4); c.drawRoundRect(rf, 4, 4, pf);
+            text(c, Metrics.ZN[i], 16, y + 6, bc7, 18, k(Metrics.ZCOL[i]), Paint.Align.LEFT, 0);
+            pf.setColor(k(0xFF141D27)); rf.set(52, y - 4, 404, y + 4); c.drawRoundRect(rf, 4, 4, pf);
             float w = (float) (352.0 * m.zoneSec[i] / zmax);
-            if (w > 1) { pf.setColor(Metrics.ZCOL[i]); rf.set(52, y - 4, 52 + Math.max(8, w), y + 4); c.drawRoundRect(rf, 4, 4, pf); }
+            if (w > 1) { pf.setColor(k(Metrics.ZCOL[i])); rf.set(52, y - 4, 52 + Math.max(8, w), y + 4); c.drawRoundRect(rf, 4, 4, pf); }
             text(c, ms(m.zoneSec[i]), 464, y + 6, bc7, 18, i == cz && state.equals("rec") ? TXT : MUTE, Paint.Align.RIGHT, 0);
         }
         gridLines(c, gridT, 1, 90);
@@ -949,8 +1000,8 @@ public class Dash extends View {
             text(c, String.format(Locale.US, "%.1f km  ·  +%d m  ·  %.1f %% moy", m.climbDist() / 1000, Math.round(m.climbGain()), m.climbAvgGrade()),
                     464, climbT + 24, bc7, 16, TXT, Paint.Align.RIGHT, 0);
             float f = (float) Math.min(1, m.climbDist() / 3000);
-            pf.setColor(0xFF1A2532); rf.set(16, climbT + 36, 464, climbT + 46); c.drawRoundRect(rf, 5, 5, pf);
-            pf.setShader(new LinearGradient(16, 0, 464, 0, new int[]{0xFF9BE36A, 0xFFFFD23E, 0xFFFF8A2E}, null, Shader.TileMode.CLAMP));
+            pf.setColor(k(0xFF1A2532)); rf.set(16, climbT + 36, 464, climbT + 46); c.drawRoundRect(rf, 5, 5, pf);
+            pf.setShader(new LinearGradient(16, 0, 464, 0, new int[]{k(0xFF9BE36A), k(0xFFFFD23E), k(0xFFFF8A2E)}, null, Shader.TileMode.CLAMP));
             rf.set(16, climbT + 36, 16 + 448 * f, climbT + 46); c.drawRoundRect(rf, 5, 5, pf); pf.setShader(null);
         } else lab(c, "PAS DE MONTÉE EN COURS", 16, climbT + 32, Paint.Align.LEFT);
         float rh = 94;
@@ -960,7 +1011,7 @@ public class Dash extends View {
         cell(c, 2, gridT, "W/KG", f1(v("p30") / m.weight), TXT, null);
         cell(c, 0, gridT + rh, "VITESSE", f1(v("spd")), TXT, null);
         cell(c, 1, gridT + rh, "CADENCE", s.sPwr || s.sCsc ? i0(v("cad")) : "--", TXT, null);
-        cell(c, 2, gridT + rh, "FC", s.hr > 0 ? i0(v("hr")) : "--", 0xFFFF6B3D, null);
+        cell(c, 2, gridT + rh, "FC", s.hr > 0 ? i0(v("hr")) : "--", HRC, null);
     }
 
     /** profil des 5 derniers km, coloré selon la pente */
@@ -988,7 +1039,7 @@ public class Dash extends View {
             path.reset(); path.moveTo(xs[i], b); path.lineTo(xs[i], ys[i]); path.lineTo(xs[i + 1], ys[i + 1]); path.lineTo(xs[i + 1], b); path.close();
             pf.setColor(alpha(gcol(gr), 220)); c.drawPath(path, pf);
         }
-        pf.setColor(0xFFFFFFFF); c.drawCircle(xs[n - 1], ys[n - 1], 9, pf);
+        pf.setColor(INK); c.drawCircle(xs[n - 1], ys[n - 1], 9, pf);
         ps.setColor(BG2); ps.setStrokeWidth(4); c.drawCircle(xs[n - 1], ys[n - 1], 9, ps);
     }
 
@@ -1027,8 +1078,8 @@ public class Dash extends View {
             boolean curL = i == k - 1;
             float hh = (float) Math.max(18, (x.spd() - lo) / (hi - lo) * maxH);
             float bx = 16 + i * (bw + 20);
-            pf.setColor(curL ? CYAN : 0xFF2A3A4C); rf.set(bx, base - hh, bx + bw, base); c.drawRoundRect(rf, 3, 3, pf);
-            text(c, String.format(Locale.US, "%.2f", x.spd()), bx + bw / 2, base - hh - 8, bc7, 20, curL ? TXT : 0xFF8A9BB0, Paint.Align.CENTER, 0);
+            pf.setColor(curL ? CYAN : k(0xFF2A3A4C)); rf.set(bx, base - hh, bx + bw, base); c.drawRoundRect(rf, 3, 3, pf);
+            text(c, String.format(Locale.US, "%.2f", x.spd()), bx + bw / 2, base - hh - 8, bc7, 20, curL ? TXT : k(0xFF8A9BB0), Paint.Align.CENTER, 0);
             text(c, "T" + x.n, bx + bw / 2, base - 8, bc8, 16, curL ? BG : MUTE, Paint.Align.CENTER, 0);
         }
         float rh = 94;
@@ -1112,7 +1163,7 @@ public class Dash extends View {
     private void drawGlow(Canvas c, long n) {
         float a = n - zoneFlashT < 700 ? .28f : .10f;
         int col = (zoneCol & 0x00FFFFFF) | ((int) (a * 255) << 24);
-        pf.setShader(new RadialGradient(240, 150, 380, col, 0x00000000, Shader.TileMode.CLAMP));
+        pf.setShader(new RadialGradient(240, 150, 380, col, k(0x00000000), Shader.TileMode.CLAMP));
         c.drawRect(0, 0, 480, H, pf);
         pf.setShader(null);
     }
@@ -1155,10 +1206,10 @@ public class Dash extends View {
         // bandeau pause : rappel des actions
         if ((state.equals("pause") || state.equals("auto")) && mode == M_DASH && n >= confirmUntil && !summary && !pauseMenu) {
             float y = H - BAND - 58;
-            pf.setColor(0xF2120E06); rf.set(12, y, 468, y + 50); c.drawRoundRect(rf, 14, 14, pf);
+            pf.setColor(k(0xF2120E06)); rf.set(12, y, 468, y + 50); c.drawRoundRect(rf, 14, 14, pf);
             ps.setColor(AMBER); ps.setStrokeWidth(2); c.drawRoundRect(rf, 14, 14, ps);
             text(c, state.equals("auto") ? "REPARS = REPRISE" : "START  reprendre", 128, y + 32, bc7, 20, AMBER, Paint.Align.CENTER, .06f);
-            pf.setColor(0x66FFB02E); c.drawRect(239, y + 12, 241, y + 38, pf);
+            pf.setColor(k(0x66FFB02E)); c.drawRect(239, y + 12, 241, y + 38, pf);
             text(c, "TOUR  menu", 354, y + 32, bc7, 20, TXT, Paint.Align.CENTER, .06f);
         }
         if (summary) { drawSummary(c); return; }
@@ -1178,7 +1229,7 @@ public class Dash extends View {
         long le = n - lapFlashT;
         if (lapFlashT > 0 && le < 2200) {
             float k = le < 300 ? le / 300f : le > 1900 ? 1 - (le - 1900) / 300f : 1;
-            pf.setColor(0xEB090E14); pf.setAlpha((int) (235 * k)); c.drawRect(0, 0, 480, H, pf); pf.setAlpha(255);
+            pf.setColor(k(0xEB090E14)); pf.setAlpha((int) (235 * k)); c.drawRect(0, 0, 480, H, pf); pf.setAlpha(255);
             int a = (int) (255 * k);
             pt.setTypeface(bc8); pt.setTextSize(96); pt.setLetterSpacing(.04f);
             float w1 = pt.measureText("TOUR "), w2 = pt.measureText(lapFlashN);
@@ -1188,7 +1239,7 @@ public class Dash extends View {
         }
         // confirmation
         if (n < confirmUntil) {
-            pf.setColor(0xF5090E14); c.drawRect(0, 0, 480, H, pf);
+            pf.setColor(k(0xF5090E14)); c.drawRect(0, 0, 480, H, pf);
             text(c, confirmTitle, 240, H / 2 - 20, bc8, 46, TXT, Paint.Align.CENTER, 0);
             text(c, confirmSub1, 240, H / 2 + 30, b6, 20, MUTE, Paint.Align.CENTER, 0);
             text(c, confirmSub2, 240, H / 2 + 60, b6, 20, MUTE, Paint.Align.CENTER, 0);
@@ -1196,7 +1247,7 @@ public class Dash extends View {
         }
         // apprentissage des boutons
         if (learnStep >= 0) {
-            pf.setColor(0xF5090E14); c.drawRect(0, 0, 480, H, pf);
+            pf.setColor(k(0xF5090E14)); c.drawRect(0, 0, 480, H, pf);
             text(c, "CONFIGURATION DES BOUTONS", 240, H / 2 - 150, b7, 15, MUTE, Paint.Align.CENTER, .2f);
             text(c, (learnStep + 1) + " / 4", 240, H / 2 - 100, bc7, 22, CYAN, Paint.Align.CENTER, 0);
             text(c, "Appuie sur le bouton", 240, H / 2 - 50, b6, 28, TXT, Paint.Align.CENTER, 0);
@@ -1222,7 +1273,7 @@ public class Dash extends View {
             valUnit(c, x + 14, y + rh - 14, it[i][1], 44, it[i][2]);
         }
         if (sumFile != null) text(c, "NCT / " + sumFile, 240, H - 64 - 14, b6, 13, DIM, Paint.Align.CENTER, 0);
-        pf.setColor(0xE6090E14); c.drawRect(0, H - 64, 480, H, pf);
+        pf.setColor(k(0xE6090E14)); c.drawRect(0, H - 64, 480, H, pf);
         footBtns(c, null, "CONTINUER  ›");
     }
 
@@ -1244,7 +1295,7 @@ public class Dash extends View {
             if (sk > 0 && sk < 1) {
                 float sx = lx - 120 + (lw + 240) * sk;
                 c.save(); c.clipRect(lx, ly, lx + lw, ly + lh);
-                pf.setShader(new LinearGradient(sx - 60, 0, sx + 60, 0, new int[]{0x0000E5C8, 0xA600E5C8, 0x0000E5C8}, null, Shader.TileMode.CLAMP));
+                pf.setShader(new LinearGradient(sx - 60, 0, sx + 60, 0, new int[]{k(0x0000E5C8), k(0xA600E5C8), k(0x0000E5C8)}, null, Shader.TileMode.CLAMP));
                 c.drawRect(sx - 60, ly, sx + 60, ly + lh, pf); pf.setShader(null);
                 c.restore();
             }
@@ -1270,7 +1321,7 @@ public class Dash extends View {
         }
         text(c, title, 464, 34, bc7, 22, TXT, Paint.Align.RIGHT, .16f);
         pf.setColor(LINE); c.drawRect(0, 51, 480, 52, pf);
-        pf.setColor(0xE6090E14); c.drawRect(0, H - 64, 480, H, pf);
+        pf.setColor(k(0xE6090E14)); c.drawRect(0, H - 64, 480, H, pf);
         pf.setColor(LINE); c.drawRect(0, H - 64, 480, H - 63, pf);
         footBtns(c, "‹  RETOUR", hint);
     }
@@ -1281,7 +1332,7 @@ public class Dash extends View {
         if (left != null) {
             float r = right != null ? 234 : 468;
             pf.setColor(TILE); rf.set(12, t, r, b); c.drawRoundRect(rf, 12, 12, pf);
-            ps.setColor(0xFF2A3746); ps.setStrokeWidth(1.5f); c.drawRoundRect(rf, 12, 12, ps);
+            ps.setColor(k(0xFF2A3746)); ps.setStrokeWidth(1.5f); c.drawRoundRect(rf, 12, 12, ps);
             text(c, left, (12 + r) / 2, t + 30, bc7, 19, TXT, Paint.Align.CENTER, .08f);
         }
         if (right != null) {
@@ -1292,20 +1343,20 @@ public class Dash extends View {
     }
 
     private void drawGlowStatic(Canvas c) {
-        pf.setShader(new RadialGradient(240, 120, 380, 0x1A00E5C8, 0x00000000, Shader.TileMode.CLAMP));
+        pf.setShader(new RadialGradient(240, 120, 380, k(0x1A00E5C8), k(0x00000000), Shader.TileMode.CLAMP));
         c.drawRect(0, 0, 480, H, pf); pf.setShader(null);
     }
 
     private void row(Canvas c, int i, boolean on, String l1, String l2, String chip, int chipCol) {
         float t = ROW0 + i * ROWH - 30, b = t + ROWH - 10;
-        pf.setColor(on ? 0xFF13202B : TILE); rf.set(12, t, 468, b); c.drawRoundRect(rf, 14, 14, pf);
+        pf.setColor(on ? k(0xFF13202B) : TILE); rf.set(12, t, 468, b); c.drawRoundRect(rf, 14, 14, pf);
         ps.setColor(on ? CYAN : LINE); ps.setStrokeWidth(on ? 2 : 1); c.drawRoundRect(rf, 14, 14, ps);
         if (on) { pf.setColor(CYAN); rf.set(12, t + 14, 17, b - 14); c.drawRoundRect(rf, 3, 3, pf); }
         float yMid = (t + b) / 2;
-        if (l2 == null) text(c, l1, 32, yMid + 9, bc7, 26, on ? TXT : 0xFFB5C2CF, Paint.Align.LEFT, .06f);
+        if (l2 == null) text(c, l1, 32, yMid + 9, bc7, 26, on ? TXT : k(0xFFB5C2CF), Paint.Align.LEFT, .06f);
         else {
             text(c, l1, 32, yMid - 4, b7, 12, on ? CYAN : MUTE, Paint.Align.LEFT, .14f);
-            text(c, l2, 32, yMid + 20, bc7, 24, on ? TXT : 0xFFB5C2CF, Paint.Align.LEFT, .02f);
+            text(c, l2, 32, yMid + 20, bc7, 24, on ? TXT : k(0xFFB5C2CF), Paint.Align.LEFT, .02f);
         }
         if (chip != null) {
             pt.setTypeface(bc7); pt.setTextSize(15); pt.setLetterSpacing(.1f);
@@ -1340,13 +1391,13 @@ public class Dash extends View {
 
         // bouton ROULER
         float t = 142, b = 272;
-        pf.setShader(new LinearGradient(12, t, 468, b, new int[]{CYAN, 0xFF5FE0A0, AMBER, ORANGE}, new float[]{0, .45f, .8f, 1}, Shader.TileMode.CLAMP));
+        pf.setShader(new LinearGradient(12, t, 468, b, new int[]{CYAN, k(0xFF5FE0A0), AMBER, ORANGE}, new float[]{0, .45f, .8f, 1}, Shader.TileMode.CLAMP));
         rf.set(12, t, 468, b); c.drawRoundRect(rf, 20, 20, pf); pf.setShader(null);
-        if (homeSel == 0) { ps.setColor(0xFFFFFFFF); ps.setStrokeWidth(3); rf.set(10, t - 2, 470, b + 2); c.drawRoundRect(rf, 22, 22, ps); }
+        if (homeSel == 0) { ps.setColor(INK); ps.setStrokeWidth(3); rf.set(10, t - 2, 470, b + 2); c.drawRoundRect(rf, 22, 22, ps); }
         boolean riding = !state.equals("idle");
-        text(c, riding ? "SORTIE EN COURS" : "PRÊT À ROULER", 36, t + 38, b7, 15, 0xBF090E14, Paint.Align.LEFT, .14f);
+        text(c, riding ? "SORTIE EN COURS" : "PRÊT À ROULER", 36, t + 38, b7, 15, k(0xBF090E14), Paint.Align.LEFT, .14f);
         text(c, riding ? "REPRENDRE" : "ROULER", 34, t + 98, bc8, 64, BG, Paint.Align.LEFT, .03f);
-        text(c, "START pour " + (riding ? "revenir à la sortie" : "lancer la sortie"), 36, t + 120, b7, 14, 0xBF090E14, Paint.Align.LEFT, .1f);
+        text(c, "START pour " + (riding ? "revenir à la sortie" : "lancer la sortie"), 36, t + 120, b7, 14, k(0xBF090E14), Paint.Align.LEFT, .1f);
         text(c, "›", 440, t + 100, bc8, 56, BG, Paint.Align.CENTER, 0);
 
         // capteurs
@@ -1358,7 +1409,7 @@ public class Dash extends View {
             float x = 12 + i * (cw + 8);
             pf.setColor(TILE); rf.set(x, 284, x + cw, 322); c.drawRoundRect(rf, 19, 19, pf);
             ps.setColor(LINE); ps.setStrokeWidth(1); c.drawRoundRect(rf, 19, 19, ps);
-            int col = ok[i] ? CYAN : (blink ? AMBER : 0x66FFB02E);
+            int col = ok[i] ? CYAN : (blink ? AMBER : k(0x66FFB02E));
             pf.setColor(col); c.drawCircle(x + 22, 303, 5, pf);
             text(c, cl[i] + (ok[i] ? "" : "…"), x + 34, 309, bc7, 16, ok[i] ? TXT : MUTE, Paint.Align.LEFT, .05f);
         }
@@ -1369,7 +1420,7 @@ public class Dash extends View {
             int k = i - 1;
             float x = 12 + (k % 3) * (gw + 10), y = gt + (k / 3) * (gh + 10);
             boolean on = homeSel == i;
-            pf.setColor(on ? 0xFF13202B : TILE); rf.set(x, y, x + gw, y + gh); c.drawRoundRect(rf, 16, 16, pf);
+            pf.setColor(on ? k(0xFF13202B) : TILE); rf.set(x, y, x + gw, y + gh); c.drawRoundRect(rf, 16, 16, pf);
             ps.setColor(on ? CYAN : LINE); ps.setStrokeWidth(on ? 2 : 1); c.drawRoundRect(rf, 16, 16, ps);
             homeIcon(c, i, x + gw / 2, y + 36, i == 3 ? ORANGE : i == 6 ? MUTE : CYAN);
             text(c, HOME[i], x + gw / 2, y + 78, bc7, 15, TXT, Paint.Align.CENTER, .1f);
@@ -1400,7 +1451,7 @@ public class Dash extends View {
             int dow = cal.get(java.util.Calendar.DAY_OF_WEEK) - 1;
             for (int i = 0; i < 7; i++) {
                 float x = 26 + i * (bw + 8), hh = (float) Math.max(4, day[i] / mx * maxH);
-                pf.setColor(day[i] > 0 ? CYAN : 0xFF1C2A38); rf.set(x, base - hh, x + bw, base); c.drawRoundRect(rf, 4, 4, pf);
+                pf.setColor(day[i] > 0 ? CYAN : k(0xFF1C2A38)); rf.set(x, base - hh, x + bw, base); c.drawRoundRect(rf, 4, 4, pf);
                 text(c, DAYS[(dow - 6 + i + 14) % 7], x + bw / 2, wb - 8, bc6, 13, i == 6 ? TXT : MUTE, Paint.Align.CENTER, 0);
             }
             if (rides.isEmpty()) text(c, "Ta première sortie apparaîtra ici", 240, base - maxH / 2, b6, 14, DIM, Paint.Align.CENTER, 0);
@@ -1443,13 +1494,13 @@ public class Dash extends View {
         if (mode == M_MENU) {
             panelHeader(c, "MENU", "VALIDER  ›");
             text(c, "NCT Compteur v" + version, 240, H - 72, b6, 12, DIM, Paint.Align.CENTER, 0);
-            for (int i = 0; i < MENU.length; i++) row(c, i, i == sel, MENU[i], null, i >= 2 && i <= 4 ? "›" : null, 0xFF2A3A4C);
+            for (int i = 0; i < MENU.length; i++) row(c, i, i == sel, MENU[i], null, i >= 2 && i <= 4 ? "›" : null, k(0xFF2A3A4C));
         } else if (mode == M_SUB) {
             panelHeader(c, SUBT[subId], subId == 2 ? "OUVRIR  ›" : "CHANGER  ›");
             for (int i = 0; i < SUB[subId].length; i++) {
                 String ch = subChip(subId, i);
                 boolean off = ch.contains("COUP") || ch.contains("DÉSACT") || ch.equals("VEILLE ACTIVE");
-                row(c, i, i == sel, SUB[subId][i], null, ch, ch.equals("›") ? 0xFF2A3A4C : off ? MUTE : CYAN);
+                row(c, i, i == sel, SUB[subId][i], null, ch, ch.equals("›") ? k(0xFF2A3A4C) : off ? MUTE : CYAN);
             }
         } else if (mode == M_SENS) {
             if (n - sensRefresh > 1000) { sensCache = host.sensorList(); sensRefresh = n; if (sel >= sensCache.size()) sel = Math.max(0, sensCache.size() - 1); }
@@ -1472,7 +1523,7 @@ public class Dash extends View {
                 String tl = f.type.equals("pwr") ? "PUISSANCE" : f.type.equals("hr") ? "CARDIO" : f.type.equals("radar") ? "RADAR" : "VITESSE / CADENCE";
                 boolean fresh = n - f.seen < 15000;
                 String chip = st.equals("on") ? "CONNECTÉ" : st.equals("saved") ? "CONNEXION…" : fresh ? "AJOUTER" : "HORS DE PORTÉE";
-                int col = st.equals("on") ? CYAN : st.equals("saved") ? AMBER : fresh ? 0xFF5F7A94 : 0xFF2E3B4A;
+                int col = st.equals("on") ? CYAN : st.equals("saved") ? AMBER : fresh ? k(0xFF5F7A94) : k(0xFF2E3B4A);
                 row(c, i - start + 1, i == sel, tl + (st.isEmpty() ? "" : "  ·  ENREGISTRÉ"), f.name, chip, col);
             }
             String rd = host.radarDebug();
@@ -1484,7 +1535,7 @@ public class Dash extends View {
             for (int i = 0; i < 4; i++) {
                 boolean on = i == profSel;
                 float t = ROW0 + i * 110 - 30, b = t + 100;
-                pf.setColor(on ? 0xFF13202B : TILE); rf.set(12, t, 468, b); c.drawRoundRect(rf, 14, 14, pf);
+                pf.setColor(on ? k(0xFF13202B) : TILE); rf.set(12, t, 468, b); c.drawRoundRect(rf, 14, 14, pf);
                 ps.setColor(on ? (profEdit ? ORANGE : CYAN) : LINE); ps.setStrokeWidth(on ? 2 : 1); c.drawRoundRect(rf, 14, 14, ps);
                 text(c, lab[i], 30, t + 34, b7, 14, on ? CYAN : MUTE, Paint.Align.LEFT, .14f);
                 text(c, val[i], 30, t + 84, bc7, 50, TXT, Paint.Align.LEFT, 0);
@@ -1542,7 +1593,7 @@ public class Dash extends View {
     private void tile(Canvas c, float l, float t, float r, float b, String label, Path ic) {
         pf.setColor(TILE); rf.set(l, t, r, b); c.drawRoundRect(rf, 14, 14, pf);
         ps.setColor(LINE); ps.setStrokeWidth(1); rf.set(l + .5f, t + .5f, r - .5f, b - .5f); c.drawRoundRect(rf, 14, 14, ps);
-        pf.setShader(new LinearGradient(l, 0, r, 0, new int[]{0x0000E5C8, 0x5900E5C8, 0x0000E5C8}, null, Shader.TileMode.CLAMP));
+        pf.setShader(new LinearGradient(l, 0, r, 0, new int[]{k(0x0000E5C8), k(0x5900E5C8), k(0x0000E5C8)}, null, Shader.TileMode.CLAMP));
         c.drawRect(l + 14, t, r - 14, t + 1, pf); pf.setShader(null);
         if (label != null) {
             float x = l + 14;
@@ -1587,7 +1638,7 @@ public class Dash extends View {
     static float ease(float k) { k = Math.max(0, Math.min(1, k)); return 1 - (float) Math.pow(1 - k, 3); }
     static int alpha(int col, int a) { return (col & 0x00FFFFFF) | (Math.max(0, Math.min(255, a)) << 24); }
     static int wcol(double p) { return p > 60 ? CYAN : p > 30 ? AMBER : ORANGE; }
-    static int gcol(double g) { return g < 3 ? CYAN : g < 6 ? 0xFFFFD23E : g < 9 ? 0xFFFF8A2E : ORANGE; }
+    static int gcol(double g) { return g < 3 ? CYAN : g < 6 ? k(0xFFFFD23E) : g < 9 ? k(0xFFFF8A2E) : ORANGE; }
     static String wmsg(double p) {
         if (p > 90) return "Réservoir plein — tu peux attaquer.";
         if (p > 60) return "Encore de la marge pour une relance.";

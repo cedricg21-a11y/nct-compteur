@@ -82,6 +82,19 @@ jobs:
             adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 --ei ff 0 --ei mode 10 ; sleep 3 ; adb exec-out screencap -p > shots/0b-accueil.png
             adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 --ei ff 0 --ei mode 11 ; sleep 3 ; adb exec-out screencap -p > shots/0c-historique.png
             adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 --ei ff 3000 --ei mode 8 ; sleep 3 ; adb exec-out screencap -p > shots/9a-pause.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 -e light 1 --ei ff 1000 --ei page 0 ; sleep 4 ; adb exec-out screencap -p > shots/L-1-live.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 -e light 1 --ei ff 992 --ei page 0 ; sleep 4 ; adb exec-out screencap -p > shots/L-1c-radar.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 -e light 1 --ei ff 1000 --ei page 1 ; sleep 12 ; adb exec-out screencap -p > shots/L-1b-carte.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 -e light 1 --ei ff 2600 --ei page 2 ; sleep 4 ; adb exec-out screencap -p > shots/L-2-effort.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 -e light 1 --ei ff 1500 --ei page 3 ; sleep 4 ; adb exec-out screencap -p > shots/L-3-grimpee.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 -e light 1 --ei ff 2900 --ei lap 600 --ei page 4 ; sleep 4 ; adb exec-out screencap -p > shots/L-4-tour.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 -e light 1 --ei ff 300 --ei mode 1 ; sleep 3 ; adb exec-out screencap -p > shots/L-5-menu.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 -e light 1 --ei ff 300 --ei mode 2 ; sleep 3 ; adb exec-out screencap -p > shots/L-6-capteurs.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 -e light 1 --ei ff 300 --ei mode 3 ; sleep 3 ; adb exec-out screencap -p > shots/L-7-profil.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 -e light 1 --ei ff 3000 --ei mode 9 ; sleep 3 ; adb exec-out screencap -p > shots/L-9-resume.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 -e light 1 --ei ff 0 --ei mode 10 ; sleep 3 ; adb exec-out screencap -p > shots/L-0b-accueil.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 -e light 1 --ei ff 0 --ei mode 11 ; sleep 3 ; adb exec-out screencap -p > shots/L-0c-historique.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 -e light 1 --ei ff 3000 --ei mode 8 ; sleep 3 ; adb exec-out screencap -p > shots/L-9a-pause.png
             adb shell input keyevent 4 ; sleep 1
             adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity ; sleep 6 ; adb exec-out screencap -p > shots/8-premier-lancement.png
             adb logcat -d -s AndroidRuntime:E NCT-RIDE:* NCT-BLE:* NCT-MAP:* > shots/logcat.txt || true
