@@ -293,6 +293,67 @@ public class Route {
         return null;
     }
 
+    // ------------------------------------------------------------------ adéquation au vent du jour
+    /**
+     * Note de 0 à 100 : 100 = aller vent de face et retour vent dans le dos (l'idéal),
+     * 50 = vent de côté ou neutre, 0 = l'inverse (retour vent de face).
+     * Renvoie {note, vent moyen de face 1re moitié, vent moyen de face 2de moitié} (km/h, positif = de face).
+     */
+    public static double[] windFit(double[] la, double[] lo, int n, double from, double spd) {
+        if (n < 2) return new double[]{50, 0, 0};
+        double tot = 0; double[] cum = new double[n];
+        for (int i = 1; i < n; i++) { tot += dm(la[i - 1], lo[i - 1], la[i], lo[i]); cum[i] = tot; }
+        if (tot < 100) return new double[]{50, 0, 0};
+        double h1 = 0, w1 = 0, h2 = 0, w2 = 0;
+        for (int i = 1; i < n; i++) {
+            double seg = cum[i] - cum[i - 1];
+            if (seg <= 0) continue;
+            double head = spd * Math.cos(Math.toRadians(from - bearing(la[i - 1], lo[i - 1], la[i], lo[i])));
+            if ((cum[i - 1] + cum[i]) / 2 < tot / 2) { h1 += head * seg; w1 += seg; } else { h2 += head * seg; w2 += seg; }
+        }
+        h1 = w1 > 0 ? h1 / w1 : 0; h2 = w2 > 0 ? h2 / w2 : 0;
+        double score = spd < 1 ? 50 : 50 + (h1 - h2) * 50 / (2 * spd);
+        return new double[]{Math.max(0, Math.min(100, score)), h1, h2};
+    }
+
+    public double[] windFit(double from, double spd) { return windFit(lat, lon, n, from, spd); }
+
+    /** texte court : « aller face, retour dos » etc. */
+    public static String windWords(double h1, double h2) {
+        String a = h1 > 5 ? "aller face" : h1 < -5 ? "aller dos" : "aller côté";
+        String b = h2 > 5 ? "retour face" : h2 < -5 ? "retour dos" : "retour côté";
+        return a + ", " + b;
+    }
+
+    /** points décodés d'une polyline encodée (format Google, utilisé par Strava) : {lat[], lon[]} */
+    public static double[][] decodePolyline(String enc) {
+        List<double[]> pts = new ArrayList<>();
+        int i = 0, la = 0, lo = 0;
+        while (enc != null && i < enc.length()) {
+            int[] v = new int[2];
+            for (int k = 0; k < 2; k++) {
+                int b, shift = 0, res = 0;
+                do { b = enc.charAt(i++) - 63; res |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20 && i < enc.length());
+                v[k] = (res & 1) != 0 ? ~(res >> 1) : (res >> 1);
+            }
+            la += v[0]; lo += v[1];
+            pts.add(new double[]{la / 1e5, lo / 1e5});
+        }
+        double[][] out = new double[2][pts.size()];
+        for (int k = 0; k < pts.size(); k++) { out[0][k] = pts.get(k)[0]; out[1][k] = pts.get(k)[1]; }
+        return out;
+    }
+
+    /** parcours inversé (pour le faire dans l'autre sens) */
+    public Route reversed() {
+        List<double[]> pts = new ArrayList<>();
+        for (int i = n - 1; i >= 0; i--) pts.add(new double[]{lat[i], lon[i], hasEle ? ele[i] : Double.NaN});
+        Route r = fromPoints(pts);
+        r.name = name + " (sens inverse)"; r.path = path; r.reverse = true;
+        return r;
+    }
+    public boolean reverse;
+
     // ------------------------------------------------------------------ utilitaires
     static double dm(double a1, double o1, double a2, double o2) {
         double cl = Math.cos(Math.toRadians((a1 + a2) / 2));

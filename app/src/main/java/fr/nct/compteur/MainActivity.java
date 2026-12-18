@@ -124,6 +124,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         if (md == 13) dash.demoRavito();
         if (md == 14) dash.demoAlertMenu();
         if (md == 16) { strava.demo(); dash.goHome(); dash.openStrava(); }
+        if (md == 17) { dash.goHome(); dash.demoInfo(); }
         if (md == 15) {
             try {
                 Route d1 = Route.demo(1000, 0); d1.writeGpx(new java.io.File(android.os.Environment.getExternalStorageDirectory(), "NCT/routes/Boucle du Pays d'Auge.gpx"));
@@ -239,6 +240,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
 
     @Override public void sample(Ride.Sample s) {
         if (route != null && s.sGps && !Double.isNaN(s.lat) && !freezeRoute) route.update(s.lat, s.lon);
+        if (sim == null && strava != null && System.currentTimeMillis() - lastRetry > 10 * 60000L) { lastRetry = System.currentTimeMillis(); strava.retryPending(() -> {}); }
         if (dash != null) dash.onSample(s);
         if (map != null) map.update(s);
         if (wind != null && sim == null) wind.maybeRefresh(Double.isNaN(s.lat) ? 49.096 : s.lat, Double.isNaN(s.lon) ? 0.416 : s.lon);
@@ -306,6 +308,20 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
 
     @Override public void stravaDisconnect() { strava.disconnect(); }
 
+    // envoi des sorties
+    @Override public boolean uploadAuto() { return cfg.getBoolean("uploadAuto", true); }
+    @Override public void setUploadAuto(boolean on) { cfg.edit().putBoolean("uploadAuto", on).apply(); }
+    @Override public void stravaSend(String name) {
+        if (sim != null) { strava.upStatus = "Envoyée sur Strava ✓"; return; }
+        java.io.File f = name == null ? null : new java.io.File(new java.io.File(android.os.Environment.getExternalStorageDirectory(), "NCT"), new java.io.File(name).getName());
+        strava.upload(f, () -> dash.invalidate());
+    }
+    @Override public void afterRide(String name) {
+        strava.upStatus = "";
+        if (name != null && strava.canUpload() && uploadAuto()) stravaSend(name);
+    }
+    private long lastRetry;
+
     /** Strava rouvre l'appli après « Autoriser » */
     @Override protected void onNewIntent(android.content.Intent i) {
         super.onNewIntent(i);
@@ -334,11 +350,12 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
 
     @Override public Route route() { return route; }
     @Override public java.util.List<java.io.File> routeFiles() { return Route.files(); }
-    @Override public String loadRoute(java.io.File f) {
+    @Override public String loadRoute(java.io.File f, boolean rev) {
         try {
             Route r = Route.load(f);
+            if (rev) r = r.reversed();
             route = r;
-            cfg.edit().putString("route", f.getAbsolutePath()).apply();
+            cfg.edit().putString("route", f.getAbsolutePath()).putBoolean("routeRev", rev).apply();
             if (map != null) map.setRoute(r);
             return null;
         } catch (Throwable e) { return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(); }
@@ -353,7 +370,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         if (p == null) return;
         java.io.File f = new java.io.File(p);
         if (!f.exists()) { cfg.edit().remove("route").apply(); return; }
-        try { route = Route.load(f); if (map != null) map.setRoute(route); } catch (Throwable ignored) {}
+        try { route = Route.load(f); if (cfg.getBoolean("routeRev", false)) route = route.reversed(); if (map != null) map.setRoute(route); } catch (Throwable ignored) {}
     }
 
     @Override public void alertBeep(boolean critical) { playAlarm(critical ? radarId : clearId, 900); }
@@ -490,6 +507,8 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
     @Override public String mapInfo() { return map == null ? "" : map.info; }
     @Override public void setMapVisible(boolean on) { if (map != null) map.setVisible(on); }
     @Override public void mapZoom(int d) { if (map != null) map.zoom(d); }
+    @Override public void mapShowRoute() { if (map != null && route != null) map.showRoute(route); }
+    @Override public long mapIdleMs() { return map == null ? 0 : map.idleMs(); }
     @Override public void mapTransform(float px, float py, float rot) { if (map != null) map.transform(px, py, rot); }
 
     @Override public void openSettings(String action) {

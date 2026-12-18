@@ -189,7 +189,27 @@ public class MapHolder {
 
     private boolean explore;
 
+    /** temps écoulé depuis le dernier geste sur la carte (ms) */
+    public long idleMs() { return System.currentTimeMillis() - userTouchT; }
+
+    /** cadre tout le parcours à l'écran (en mode exploration) */
+    public void showRoute(Route r) {
+        if (!ready || view == null || r == null) return;
+        try {
+            double mnA = 90, mxA = -90, mnO = 180, mxO = -180;
+            for (int i = 0; i < r.n; i++) { mnA = Math.min(mnA, r.lat[i]); mxA = Math.max(mxA, r.lat[i]); mnO = Math.min(mnO, r.lon[i]); mxO = Math.max(mxO, r.lon[i]); }
+            View parent = (View) view.getParent();
+            int w = (int) (parent.getWidth() * 0.8), hh = (int) (parent.getHeight() * 0.55);
+            org.mapsforge.core.model.BoundingBox bb = new org.mapsforge.core.model.BoundingBox(mnA, mnO, mxA, mxO);
+            byte z = org.mapsforge.core.util.LatLongUtils.zoomForBounds(new org.mapsforge.core.model.Dimension(w, hh), bb, view.getModel().displayModel.getTileSize());
+            view.setCenter(bb.getCenterPoint());
+            view.setZoomLevel((byte) Math.max(8, Math.min(17, z)));
+            userTouchT = System.currentTimeMillis();
+        } catch (Throwable t) { Log.e(TAG, "cadrage parcours", t); }
+    }
+
     public void setExplore(boolean on) {
+        if (on) userTouchT = System.currentTimeMillis();
         explore = on;
         if (!on && lastPos != null && ready) view.setCenter(lastPos);
     }

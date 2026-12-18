@@ -70,7 +70,13 @@ public class Dash extends View {
         int[] sensorBat();
         Route route();
         java.util.List<java.io.File> routeFiles();
-        String loadRoute(java.io.File f);   // null si OK, sinon message d'erreur
+        String loadRoute(java.io.File f, boolean reverse);   // null si OK, sinon message d'erreur
+        boolean uploadAuto();
+        void setUploadAuto(boolean on);
+        void stravaSend(String fitName);
+        void afterRide(String fitName);
+        void mapShowRoute();
+        long mapIdleMs();
         void clearRoute();
         StravaSync strava();
         void stravaOpen();
@@ -87,7 +93,7 @@ public class Dash extends View {
     private java.util.List<org.json.JSONObject> rides = new java.util.ArrayList<>();
     static final String[] MENU = {"CAPTEURS", "PROFIL", "PARCOURS", "SORTIE", "ALERTES", "ÉCRAN ET SONS", "CONNEXIONS", "BOUTONS", "QUITTER"};
     static final String[][] SUB = {
-            {"PAUSE AUTOMATIQUE"},
+            {"PAUSE AUTOMATIQUE", "ENVOI SUR STRAVA"},
             {"LUMINOSITÉ", "THÈME", "ALERTES RADAR"},
             {"WI-FI", "BLUETOOTH", "PARAMÈTRES ANDROID"},
             {"SÉCURITÉ", "ÉNERGIE", "MANGER / BOIRE", "VENT", "PARCOURS", "MATÉRIEL", "FORME ET RECORDS", "BRIEFING AU DÉPART", "SON DES ALERTES", "PORTIONS"}};
@@ -131,7 +137,8 @@ public class Dash extends View {
             int n = rides.size();
             if (b.equals("next") && n > 0) histSel = (histSel + 1) % n;
             else if (b.equals("prev") && n > 0) histSel = (histSel + n - 1) % n;
-            else if (b.equals("lap") || b.equals("startstop")) mode = M_HOME;
+            else if (b.equals("lap")) mode = M_HOME;
+            else if (b.equals("startstop") && histSel < n) histSend(histSel);
         } else if (mode == M_SENS) {
             int n = sensCache.size();
             if (b.equals("next") && n > 0) sel = (sel + 1) % n;
@@ -192,7 +199,10 @@ public class Dash extends View {
     }
 
     private void subOk(int id, int i) {
-        if (id == 0) {
+        if (id == 0 && i == 1) {
+            StravaSync st = host.strava();
+            if (!st.canUpload()) host.stravaSetup(); else host.setUploadAuto(!host.uploadAuto());
+        } else if (id == 0) {
             host.setAutoPause(!host.autoPause());
         } else if (id == 3) {
             if (i < 8) coach.toggle(Coach.FAM[i]);
@@ -215,6 +225,7 @@ public class Dash extends View {
 
     /** valeur affichée à droite d'une ligne de sous-menu */
     private String subChip(int id, int i) {
+        if (id == 0 && i == 1) { StravaSync st = host.strava(); return !st.connected() ? "NON CONNECTÉ" : !st.canUpload() ? "À AUTORISER" : host.uploadAuto() ? "AUTOMATIQUE" : "MANUEL"; }
         if (id == 0) return host.autoPause() ? "ACTIVÉE" : "DÉSACTIVÉE";
         if (id == 3) {
             if (i < 8) return coach.on(Coach.FAM[i]) ? "ACTIVÉ" : "DÉSACTIVÉ";
@@ -430,11 +441,12 @@ public class Dash extends View {
 
     public void button(String b) {
         if (learnStep >= 0) return;
-        if (summary) { summary = false; afterSummary(); return; }
+        if (summary) { if (b.equals("lap") && manualSend()) { host.stravaSend(sumFile); invalidate(); return; } summary = false; afterSummary(); return; }
         if (ravito) { ravito = false; goHome(); return; }
         if (mode == M_BRIEF) { briefButton(b); invalidate(); return; }
         if (mode == M_ROUTES) { routesButton(b); invalidate(); return; }
         if (mode == M_STRAVA) { stravaButton(b); invalidate(); return; }
+        if (mode == M_RINFO) { infoButton(b); invalidate(); return; }
         Coach.Alert al = coach.current();
         if (al != null && (al.ask || al.critical) && mode == M_DASH && !pauseMenu && (b.equals("startstop") || b.equals("lap"))) {
             coach.answer(b.equals("startstop") && (al.ask || al.critical)); invalidate(); return;
@@ -527,14 +539,16 @@ public class Dash extends View {
                         sumTime = ms(s.elapsed); sumDist = String.format(Locale.US, "%.2f", m.dist / 1000);
                         sumDplus = String.valueOf(Math.round(m.dplus)); sumNp = i0(m.np()); sumTss = i0(m.tss());
                         sumKj = i0(m.kj); sumSpd = f1(m.spdAvg());
+                        coach.finish(m);
+                        String f = host.finishRide();
                         try {
                             org.json.JSONObject r = new org.json.JSONObject();
                             r.put("t", System.currentTimeMillis()); r.put("dur", s.elapsed); r.put("dist", m.dist);
                             r.put("dplus", m.dplus); r.put("np", m.np()); r.put("tss", m.tss()); r.put("kj", m.kj); r.put("spd", m.spdAvg());
+                            if (f != null) r.put("file", f);
                             if (m.dist > 100 || s.elapsed > 60) host.saveRide(r);
                         } catch (Exception ignored) {}
-                        coach.finish(m);
-                        String f = host.finishRide();
+                        host.afterRide(f);
                         sumFile = f != null && !f.isEmpty() ? f : null;
                         summary = true;
                         m.reset(); lastZone = -1;
@@ -598,7 +612,10 @@ public class Dash extends View {
                 if (Math.abs(y - (mb - 46)) < 25 && x > (mapExplore ? 296 : 414)) {
                     mapExplore = !mapExplore; host.mapExplore(mapExplore); ignoreUp = true; invalidate(); return true;
                 }
-                if (mapExplore) return false; // la carte reçoit le geste (déplacement, pincement)
+                if (mapExplore && navRoute() != null && x < 190 && Math.abs(y - (mb - 47)) < 25) { host.mapShowRoute(); ignoreUp = true; return true; }
+                // un geste sur la carte passe en exploration : on peut la déplacer et la pincer librement
+                if (!mapExplore) { mapExplore = true; host.mapExplore(true); invalidate(); }
+                return false;
             }
             return true;
         }
@@ -609,11 +626,12 @@ public class Dash extends View {
                 if (y > H - 64) { learnStep = -1; host.setLearning(false); toast("CONFIGURATION ANNULÉE", AMBER); invalidate(); }
                 return true;
             }
-            if (summary) { summary = false; afterSummary(); return true; }
+            if (summary) { if (y > H - 64 && x < 240 && manualSend()) { host.stravaSend(sumFile); invalidate(); return true; } summary = false; afterSummary(); return true; }
             if (ravito) { ravito = false; goHome(); return true; }
             if (mode == M_BRIEF) { if (y > H - 64) briefButton(x < 240 ? "lap" : "startstop"); invalidate(); return true; }
             if (mode == M_ROUTES) { routesTap(x, y); invalidate(); return true; }
             if (mode == M_STRAVA) { stravaTap(x, y); invalidate(); return true; }
+            if (mode == M_RINFO) { infoTap(x, y); invalidate(); return true; }
             Coach.Alert al = coach.current();
             if (al != null && mode == M_DASH && !pauseMenu && y >= 52 && y <= alertB) {
                 if (al.ask) { if (y >= alertBtnT) coach.answer(x >= 240); }
@@ -946,11 +964,19 @@ public class Dash extends View {
             if (mapExplore) {
                 pf.setColor(CYAN); rf.set(300, mb - 70, 466, mb - 24); c.drawRoundRect(rf, 23, 23, pf);
                 text(c, "◎ RECENTRER", 383, mb - 40, bc7, 18, BG, Paint.Align.CENTER, .06f);
+                if (navRoute() != null) {
+                    pf.setColor(alpha(BG2, 220)); rf.set(14, mb - 70, 186, mb - 24); c.drawRoundRect(rf, 23, 23, pf);
+                    ps.setColor(ORANGE); ps.setStrokeWidth(2); c.drawRoundRect(rf, 23, 23, ps);
+                    text(c, "TOUT LE PARCOURS", 100, mb - 40, bc7, 16, TXT, Paint.Align.CENTER, .04f);
+                }
+                // retour automatique sur ta position après 25 s sans toucher la carte
+                if (host.mapIdleMs() > 25000) { mapExplore = false; post(() -> host.mapExplore(false)); }
             } else {
                 roundBtn(c, 444, mb - 46, null);
                 ps.setColor(TXT); ps.setStrokeWidth(2.5f); c.drawCircle(441, mb - 49, 7, ps); c.drawLine(446, mb - 44, 452, mb - 38, ps);
             }
-            // petite boussole
+            // petite boussole (inutile en exploration : la carte est alors orientée nord)
+            if (!mapExplore) {
             pf.setColor(k(0xCC06090D)); c.drawCircle(36, mb - 46, 20, pf);
             ps.setColor(k(0xFF2A3A4C)); ps.setStrokeWidth(1); c.drawCircle(36, mb - 46, 20, ps);
             c.save(); c.rotate(-mapRot, 36, mb - 46);
@@ -958,6 +984,7 @@ public class Dash extends View {
             pf.setColor(ORANGE); c.drawPath(path, pf);
             c.restore();
             text(c, "N", 36, mb - 40, bc8, 12, TXT, Paint.Align.CENTER, 0);
+            }
         }
         // ligne de données
         pf.setColor(BG2); c.drawRect(0, mb, 480, bottom, pf);
@@ -1357,9 +1384,15 @@ public class Dash extends View {
             tile(c, x, y, x + w, y + rh, it[i][0], null);
             valUnit(c, x + 14, y + rh - 14, it[i][1], 44, it[i][2]);
         }
-        if (sumFile != null) text(c, "NCT / " + sumFile, 240, H - 64 - 14, b6, 13, DIM, Paint.Align.CENTER, 0);
+        StravaSync st = host.strava();
+        String us = st.upStatus;
+        if (sumFile != null) {
+            String line = !us.isEmpty() ? "STRAVA · " + us : st.canUpload() ? "Envoi Strava manuel : touche STRAVA" : st.connected() ? "Envoi Strava : autorisation à donner (Menu › Sortie)" : "NCT / " + sumFile;
+            int lc = us.contains("✓") ? CYAN : us.startsWith("Envoi refus") || us.startsWith("Fichier") ? ORANGE : us.startsWith("Pas de r") ? AMBER : DIM;
+            text(c, trunc(line, 60), 240, H - 64 - 14, b6, 13, lc, Paint.Align.CENTER, 0);
+        }
         pf.setColor(k(0xE6090E14)); c.drawRect(0, H - 64, 480, H, pf);
-        footBtns(c, null, "CONTINUER  ›");
+        footBtns(c, manualSend() ? "STRAVA  ↑" : null, "CONTINUER  ›");
     }
 
     private void drawSplash(Canvas c, long n) {
@@ -1562,7 +1595,9 @@ public class Dash extends View {
     }
 
     private void drawHistory(Canvas c, long n) {
-        panelHeader(c, "HISTORIQUE", null);
+        StravaSync hst = host.strava();
+        panelHeader(c, "HISTORIQUE", hst.connected() ? "STRAVA  ↑" : null);
+        if (!hst.upStatus.isEmpty()) text(c, trunc("Strava · " + hst.upStatus, 60), 240, H - 72, b6, 12, hst.upStatus.contains("✓") ? CYAN : AMBER, Paint.Align.CENTER, 0);
         if (rides.isEmpty()) {
             text(c, "Aucune sortie enregistrée pour l'instant.", 240, H / 2, b6, 17, MUTE, Paint.Align.CENTER, 0);
             return;
@@ -1574,7 +1609,9 @@ public class Dash extends View {
             org.json.JSONObject r = rides.get(i);
             String l1 = df.format(new java.util.Date(r.optLong("t"))).toUpperCase(Locale.FRANCE);
             String l2 = String.format(Locale.US, "%.1f km  ·  %s  ·  %.0f W NP", r.optDouble("dist") / 1000, ms(r.optLong("dur")), r.optDouble("np"));
-            row(c, i - start, i == histSel, l1, l2, "TSS " + Math.round(r.optDouble("tss")), CYAN);
+            String fl = r.optString("file", "");
+            boolean sent = !fl.isEmpty() && host.strava().sent(fl);
+            row(c, i - start, i == histSel, l1, l2, sent ? "STRAVA ✓" : "TSS " + Math.round(r.optDouble("tss")), sent ? ORANGE : CYAN);
         }
     }
 
@@ -1583,6 +1620,7 @@ public class Dash extends View {
         if (mode == M_BRIEF) { drawBrief(c); return; }
         if (mode == M_ROUTES) { drawRoutes(c); return; }
         if (mode == M_STRAVA) { drawStrava(c); return; }
+        if (mode == M_RINFO) { drawInfo(c); return; }
         if (mode == M_HIST) { drawHistory(c, n); return; }
         if (mode == M_MENU) {
             panelHeader(c, "MENU", "VALIDER  ›");
@@ -1659,7 +1697,17 @@ public class Dash extends View {
             }
             invalidate(); return;
         }
-        if (mode == M_HIST) { if (y > H - 64 || y < 56) mode = M_HOME; invalidate(); return; }
+        if (mode == M_HIST) {
+            if (y > H - 64 && x >= 240) { if (histSel < rides.size()) histSend(histSel); }
+            else if (y > H - 64 || y < 56) mode = M_HOME;
+            else {
+                int max = Math.max(1, (int) ((H - 74 - (ROW0 - 30)) / ROWH));
+                int start = Math.max(0, Math.min(histSel - max + 1, rides.size() - max));
+                int i = (int) Math.floor((y - (ROW0 - 30)) / ROWH) + start;
+                if (i >= 0 && i < rides.size()) histSel = i;
+            }
+            invalidate(); return;
+        }
         if (y > H - 64) { button(x < 240 ? "lap" : "startstop"); return; } // boutons du bas : retour / action
         if (mode == M_MENU || mode == M_SENS || mode == M_SUB) {
             int i = (int) Math.floor((y - (ROW0 - 30)) / ROWH);
@@ -2109,6 +2157,7 @@ public class Dash extends View {
             float xs = (float) (L + (R - L) * (Math.min(d1, cl.d1) - d0) / (d1 - d0));
             text(c, "SOMMET " + Math.round(rt.eleAt(cl.d1)) + " m", Math.min(R, xs), T - 10, bc7, 14, TXT, xs > 380 ? Paint.Align.RIGHT : Paint.Align.CENTER, .05f);
         }
+        if (rt.along < d0) return;
         float xp = (float) (L + (R - L) * (rt.along - d0) / (d1 - d0));
         float yp = (float) (B - (rt.eleAt(rt.along) - mn) / (mx - mn) * (B - T));
         pf.setColor(INK); c.drawCircle(xp, yp, 9, pf);
@@ -2119,6 +2168,7 @@ public class Dash extends View {
     private java.util.List<java.io.File> rFiles = new java.util.ArrayList<>();
     private int rSel = 0, rBack = M_HOME;
     private static final java.util.HashMap<String, String> rDesc = new java.util.HashMap<>();
+    private static final java.util.HashMap<String, double[][]> rLine = new java.util.HashMap<>();   // tracé simplifié + {distance, D+}
 
     private void openRoutes(int back) {
         rBack = back; rSel = 0; mode = M_ROUTES;
@@ -2135,6 +2185,7 @@ public class Dash extends View {
                     Route r = Route.load(f);
                     d = String.format(Locale.FRANCE, "%.1f km · D+ %d m · %d montée%s", r.length / 1000, Math.round(r.gain), r.climbs.size(), r.climbs.size() > 1 ? "s" : "")
                             + "|" + r.name;
+                    rLine.put(key, simplify(r));
                 } catch (Throwable e) { d = "fichier illisible|" + f.getName(); }
                 rDesc.put(key, d);
                 postInvalidate();
@@ -2149,13 +2200,11 @@ public class Dash extends View {
         if (i == 0) { host.stravaOpen(); return; }
         i--;
         if (i < 0 || i >= rFiles.size()) return;
-        java.io.File f = rFiles.get(i);
-        if (isActive(f)) { host.clearRoute(); toast("PARCOURS RETIRÉ", AMBER); return; }
-        loadAndBack(f);
+        openInfo(rFiles.get(i), M_ROUTES);
     }
 
     private void loadAndBack(java.io.File f) {
-        String err = host.loadRoute(f);
+        String err = host.loadRoute(f, false);
         if (err != null) { toast("FICHIER ILLISIBLE", ORANGE); return; }
         Route r = host.route();
         toast(String.format(Locale.FRANCE, "PARCOURS CHARGÉ · %.0f KM", r.length / 1000), CYAN);
@@ -2180,7 +2229,7 @@ public class Dash extends View {
     }
 
     private void drawRoutes(Canvas c) {
-        String act = rSel == 0 ? "STRAVA  ›" : isActive(rFiles.get(rSel - 1)) ? "RETIRER  ✕" : "CHARGER  ›";
+        String act = rSel == 0 ? "STRAVA  ›" : "VOIR  ›";
         panelHeader(c, "PARCOURS", act);
         StravaSync st = host.strava();
         int max = rMax(), s0 = rStart();
@@ -2195,7 +2244,12 @@ public class Dash extends View {
             String name = d != null && d.contains("|") ? d.substring(d.indexOf('|') + 1) : f.getName().replaceAll("(?i)\\.gpx$", "");
             String desc = d != null ? d.substring(0, d.indexOf('|')) : "lecture…";
             boolean act2 = isActive(f);
-            rowD(c, k - s0, k == rSel, trunc(name, 24).toUpperCase(Locale.FRANCE), desc, act2 ? "ACTIF" : "CHARGER", act2 ? CYAN : k(0xFF5F7A94));
+            double[][] ln = rLine.get(f.getAbsolutePath() + f.lastModified());
+            float[] w = host.wind();
+            if (!act2 && ln != null && w != null && w[1] >= 8) {
+                double[] wf = Route.windFit(ln[0], ln[1], ln[0].length, w[0], w[1]);
+                rowD(c, k - s0, k == rSel, trunc(name, 24).toUpperCase(Locale.FRANCE), desc, "VENT " + Math.round(wf[0]), scoreCol(wf[0]));
+            } else rowD(c, k - s0, k == rSel, trunc(name, 24).toUpperCase(Locale.FRANCE), desc, act2 ? "ACTIF" : "VOIR", act2 ? CYAN : k(0xFF5F7A94));
         }
         if (rFiles.isEmpty()) {
             String[] help = {"Aucun fichier .gpx pour l'instant.", "", "Récupère tes itinéraires depuis Strava,", "ou télécharge un .gpx (Komoot, OpenRunner…)",
@@ -2211,8 +2265,46 @@ public class Dash extends View {
     public void openStrava() {
         mode = M_STRAVA; sSel = 0;
         StravaSync st = host.strava();
-        st.refresh(this::invalidate);
+        st.refresh(() -> { sortStrava(); invalidate(); });
+        sortStrava();
         invalidate();
+    }
+
+    /** classe les itinéraires Strava selon le vent du moment (et la nuit), les meilleurs d'abord */
+    private void sortStrava() {
+        float[] w = host.wind();
+        if (w == null || w[1] < 8) return;
+        long set = Coach.sunset(!Double.isNaN(s.lat) ? s.lat : 49.096, !Double.isNaN(s.lon) ? s.lon : 0.416, now());
+        synchronized (host.strava().routes) {
+            java.util.Collections.sort(host.strava().routes, (a, b) -> Double.compare(stravaKey(b, w, set), stravaKey(a, w, set)));
+        }
+    }
+
+    private double stravaKey(StravaSync.R r, float[] w, long set) {
+        double sc = r.line != null ? Route.windFit(r.line[0], r.line[1], r.line[0].length, w[0], w[1])[0] : 40;
+        if (set > now() && now() + estDur(r.dist, r.gain) * 1000 > set - 10 * 60000L) sc -= 40;
+        return sc;
+    }
+
+    /** durée estimée (s) d'après ta vitesse moyenne habituelle et le dénivelé */
+    long estDur(double dist, double gain) {
+        double v = 0; int nv = 0;
+        for (org.json.JSONObject x : rides) { double sp = x.optDouble("spd", 0); if (sp > 10) { v += sp; nv++; } if (nv >= 10) break; }
+        double spd = nv > 0 ? v / nv : 25;
+        spd = Math.max(15, spd - gain / Math.max(1, dist / 1000) * 0.6);
+        return (long) (dist / 1000 / spd * 3600);
+    }
+
+    int scoreCol(double sc) { return sc >= 70 ? k(0xFF9BE36A) : sc >= 45 ? AMBER : ORANGE; }
+
+    /** tracé simplifié (≈ 200 points) pour la liste */
+    static double[][] simplify(Route r) {
+        int step = Math.max(1, r.n / 200), m2 = (r.n + step - 1) / step;
+        double[][] o = new double[3][];
+        o[0] = new double[m2]; o[1] = new double[m2];
+        for (int i = 0, j = 0; i < r.n && j < m2; i += step, j++) { o[0][j] = r.lat[i]; o[1][j] = r.lon[i]; }
+        o[2] = new double[]{r.length, r.gain};
+        return o;
     }
 
     private void stravaPick(int i) {
@@ -2221,11 +2313,13 @@ public class Dash extends View {
         if (i == l.size()) { host.stravaDisconnect(); toast("STRAVA DÉCONNECTÉ", AMBER); mode = M_ROUTES; rSel = 0; return; }
         if (i < 0 || i > l.size() || st.busy) return;
         StravaSync.R r = l.get(i);
+        java.io.File have = StravaSync.fileFor(r);
+        if (have.exists() && now() - have.lastModified() < 3600000L) { openInfo(have, M_STRAVA); return; }
         toast("TÉLÉCHARGEMENT…", CYAN);
         st.download(r, f -> {
             if (f == null) { toast("ÉCHEC DU TÉLÉCHARGEMENT", ORANGE); invalidate(); return; }
             rFiles = host.routeFiles();
-            loadAndBack(f);
+            openInfo(f, M_STRAVA);
             invalidate();
         });
     }
@@ -2249,9 +2343,11 @@ public class Dash extends View {
     private void drawStrava(Canvas c) {
         StravaSync st = host.strava();
         java.util.List<StravaSync.R> l = st.routes;
-        panelHeader(c, "STRAVA", sSel == l.size() ? "DÉCONNECTER" : "CHARGER  ›");
+        panelHeader(c, "STRAVA", sSel == l.size() ? "DÉCONNECTER" : "VOIR  ›");
         String dots = st.busy ? new String[]{"", ".", "..", "..."}[(int) ((now() / 400) % 4)] : "";
-        text(c, trunc(st.status, 52) + dots, 24, 84, b6, 14, st.status.startsWith("Pas") || st.status.startsWith("Éch") || st.status.startsWith("Télécharg") && st.status.contains("impossible") ? ORANGE : MUTE, Paint.Align.LEFT, 0);
+        float[] ww = host.wind();
+        String head = ww != null && ww[1] >= 8 && !st.busy && !st.status.contains("—") ? "Vent " + Math.round(ww[1]) + " km/h de " + Coach.card8(ww[0]).toLowerCase(Locale.FRANCE) + " · les plus favorables en premier" : st.status;
+        text(c, trunc(head, 56) + dots, 24, 84, b6, 14, st.status.startsWith("Pas") || st.status.startsWith("Éch") || st.status.startsWith("Télécharg") && st.status.contains("impossible") ? ORANGE : MUTE, Paint.Align.LEFT, 0);
         int max = Math.max(1, (int) ((H - 74 - (ROW0 - 30 + ROWH)) / ROWH)), s0 = sStart();
         Route cur0 = host.route();
         for (int k = s0; k < Math.min(l.size() + 1, s0 + max); k++) {
@@ -2260,7 +2356,14 @@ public class Dash extends View {
             String desc = String.format(Locale.FRANCE, "%.1f km · D+ %d m", r.dist / 1000, Math.round(r.gain)) + (r.priv ? " · privé" : "") + (r.starred ? " · ★ favori" : "")
                     + (r.type == 2 ? " · course à pied" : "");
             boolean act = cur0 != null && cur0.path.equals(StravaSync.fileFor(r).getAbsolutePath());
-            rowD(c, k - s0 + 1, k == sSel, trunc(r.name, 24).toUpperCase(Locale.FRANCE), desc, act ? "ACTIF" : "CHARGER", act ? CYAN : ORANGE);
+            float[] w = host.wind();
+            if (!act && w != null && w[1] >= 8 && r.line != null) {
+                double[] wf = Route.windFit(r.line[0], r.line[1], r.line[0].length, w[0], w[1]);
+                long set = Coach.sunset(49.096, 0.416, now());
+                boolean night = set > now() && now() + estDur(r.dist, r.gain) * 1000 > set - 10 * 60000L;
+                desc = String.format(Locale.FRANCE, "%.1f km · D+ %d m · ", r.dist / 1000, Math.round(r.gain)) + Route.windWords(wf[1], wf[2]) + (night ? " · ⚠ nuit" : "");
+                rowD(c, k - s0 + 1, k == sSel, (k == 0 && wf[0] >= 60 && !night ? "★ " : "") + trunc(r.name, 22).toUpperCase(Locale.FRANCE), desc, "VENT " + Math.round(wf[0]), night ? DIM : scoreCol(wf[0]));
+            } else rowD(c, k - s0 + 1, k == sSel, trunc(r.name, 24).toUpperCase(Locale.FRANCE), desc, act ? "ACTIF" : "VOIR", act ? CYAN : ORANGE);
         }
         if (l.isEmpty() && !st.busy) {
             text(c, "Aucun itinéraire trouvé.", 240, H / 2, b6, 18, TXT, Paint.Align.CENTER, 0);
@@ -2271,6 +2374,196 @@ public class Dash extends View {
     public void stravaDemo() { openStrava(); }
 
     public void demoRoutes() { openRoutes(M_HOME); invalidate(); }
+
+    private boolean manualSend() {
+        StravaSync st = host.strava();
+        return sumFile != null && st.canUpload() && !st.sent(sumFile) && !st.upStatus.contains("✓") && !st.upStatus.startsWith("Envoi sur");
+    }
+
+    private void histSend(int i) {
+        String fl = rides.get(i).optString("file", "");
+        if (fl.isEmpty()) { toast("PAS DE FICHIER POUR CETTE SORTIE", AMBER); return; }
+        StravaSync st = host.strava();
+        if (!st.canUpload()) { host.stravaSetup(); return; }
+        if (st.sent(fl)) { toast("DÉJÀ SUR STRAVA ✓", CYAN); return; }
+        host.stravaSend(fl);
+    }
+
+    // ---------------------------------------------------------------- fiche d'un parcours
+    static final int M_RINFO = 10;
+    private Route rInfo; private java.io.File rInfoFile; private int rInfoFrom = M_ROUTES, rAct = 0; private long rDelArm;
+    static final String[] RACT = {"CHARGER", "À L'ENVERS", "SUPPRIMER"};
+
+    private void openInfo(java.io.File f, int from) {
+        try { rInfo = Route.load(f); }
+        catch (Throwable e) { toast("FICHIER ILLISIBLE", ORANGE); return; }
+        rInfoFile = f; rInfoFrom = from; rAct = 0; rDelArm = 0; mode = M_RINFO;
+    }
+
+    private String ractLabel(int a) {
+        if (a == 0) return isActive(rInfoFile) && (host.route() == null || !host.route().reverse) ? "RETIRER" : "CHARGER";
+        if (a == 2) return now() - rDelArm < 4000 ? "CONFIRMER" : "SUPPRIMER";
+        return RACT[a];
+    }
+
+    private void infoDo(int a) {
+        if (rInfo == null) return;
+        if (a == 0) {
+            if (isActive(rInfoFile) && !host.route().reverse) { host.clearRoute(); toast("PARCOURS RETIRÉ", AMBER); mode = rInfoFrom; return; }
+            loadAndBack(rInfoFile);
+        } else if (a == 1) {
+            String err = host.loadRoute(rInfoFile, true);
+            if (err != null) { toast("FICHIER ILLISIBLE", ORANGE); return; }
+            toast("PARCOURS CHARGÉ À L'ENVERS", CYAN);
+            mode = rBack; if (rBack == M_MENU) sel = 2;
+        } else {
+            if (now() - rDelArm > 4000) { rDelArm = now(); return; }
+            boolean strava = rInfoFile.getName().startsWith("strava-");
+            if (isActive(rInfoFile)) host.clearRoute();
+            if (rInfoFile.delete()) toast(strava ? "SUPPRIMÉ DU COMPTEUR (RESTE SUR STRAVA)" : "PARCOURS SUPPRIMÉ", AMBER);
+            else toast("SUPPRESSION IMPOSSIBLE", ORANGE);
+            rFiles = host.routeFiles(); rSel = 0;
+            mode = rInfoFrom;
+        }
+    }
+
+    private void infoButton(String b) {
+        if (b.equals("next")) { rAct = (rAct + 1) % 3; rDelArm = 0; }
+        else if (b.equals("prev")) { rAct = (rAct + 2) % 3; rDelArm = 0; }
+        else if (b.equals("lap")) mode = rInfoFrom;
+        else if (b.equals("startstop")) infoDo(rAct);
+    }
+
+    private void infoTap(float x, float y) {
+        if (y > H - 64) { infoButton(x < 240 ? "lap" : "startstop"); return; }
+        float bt = H - 64 - 62;
+        if (y >= bt && y <= bt + 50) {
+            int a = (int) Math.min(2, Math.max(0, (x - 12) / 152));
+            if (a != rAct) { rAct = a; rDelArm = 0; }
+            infoDo(a);
+        }
+    }
+
+    /** dessine la forme du tracé (nord en haut) dans un cadre */
+    private void drawShape(Canvas c, Route r, float l, float t, float rr, float b) {
+        double mnA = 90, mxA = -90, mnO = 180, mxO = -180;
+        for (int i = 0; i < r.n; i++) { mnA = Math.min(mnA, r.lat[i]); mxA = Math.max(mxA, r.lat[i]); mnO = Math.min(mnO, r.lon[i]); mxO = Math.max(mxO, r.lon[i]); }
+        double cl = Math.cos(Math.toRadians((mnA + mxA) / 2));
+        double wM = (mxO - mnO) * cl, hM = mxA - mnA;
+        float pad = 14, W = rr - l - 2 * pad, Hh = b - t - 2 * pad;
+        double k0 = Math.min(W / Math.max(1e-9, wM), Hh / Math.max(1e-9, hM));
+        float ox = (float) (l + pad + (W - wM * k0) / 2), oy = (float) (t + pad + (Hh - hM * k0) / 2);
+        path.reset();
+        int step = Math.max(1, r.n / 400);
+        for (int i = 0; i < r.n; i += step) {
+            float x = (float) (ox + (r.lon[i] - mnO) * cl * k0), y = (float) (oy + (mxA - r.lat[i]) * k0);
+            if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
+        }
+        ps.setColor(ORANGE); ps.setStrokeWidth(3.5f); ps.setStrokeJoin(Paint.Join.ROUND); ps.setStrokeCap(Paint.Cap.ROUND);
+        c.drawPath(path, ps);
+        ps.setStrokeJoin(Paint.Join.MITER); ps.setStrokeCap(Paint.Cap.BUTT);
+        float sx = (float) (ox + (r.lon[0] - mnO) * cl * k0), sy = (float) (oy + (mxA - r.lat[0]) * k0);
+        float ex = (float) (ox + (r.lon[r.n - 1] - mnO) * cl * k0), ey = (float) (oy + (mxA - r.lat[r.n - 1]) * k0);
+        pf.setColor(INK); c.drawCircle(ex, ey, 6, pf);
+        pf.setColor(CYAN); c.drawCircle(sx, sy, 7, pf);
+        // vent : flèche dans le sens où il souffle
+        float[] w = host.wind();
+        if (w != null) {
+            c.save(); c.rotate(w[0] + 180, rr - 22, t + 22);
+            ps.setColor(MUTE); ps.setStrokeWidth(2.5f); c.drawLine(rr - 22, t + 32, rr - 22, t + 12, ps);
+            path.reset(); path.moveTo(rr - 22, t + 9); path.lineTo(rr - 27, t + 17); path.lineTo(rr - 17, t + 17); path.close(); pf.setColor(MUTE); c.drawPath(path, pf);
+            c.restore();
+        }
+        text(c, "N", l + 12, t + 20, bc8, 13, DIM, Paint.Align.LEFT, 0);
+    }
+
+    private void drawInfo(Canvas c) {
+        Route r = rInfo;
+        if (r == null) { mode = rInfoFrom; return; }
+        panelHeader(c, "PARCOURS", "‹  RETOUR", ractLabel(rAct) + "  ›");
+        String nm = trunc(r.name, 40);
+        text(c, nm, 16, 92, bc8, fit(nm, bc8, 30, 448, 20), TXT, Paint.Align.LEFT, 0);
+        String src = rInfoFile.getName().startsWith("strava-") ? "Strava" : rInfoFile.getParent() != null && rInfoFile.getParent().contains("Download") ? "Téléchargé" : "NCT / routes";
+        text(c, src + (isActive(rInfoFile) ? " · parcours actif" : "") + " · " + r.turns.size() + " virages repérés", 16, 114, b6, 14, MUTE, Paint.Align.LEFT, 0);
+        // forme du tracé + chiffres
+        float t = 128;
+        pf.setColor(TILE); rf.set(12, t, 200, t + 170); c.drawRoundRect(rf, 14, 14, pf);
+        ps.setColor(LINE); ps.setStrokeWidth(1); c.drawRoundRect(rf, 14, 14, ps);
+        drawShape(c, r, 12, t, 200, t + 170);
+        double mx = -1e9; for (int i = 0; i < r.n; i++) mx = Math.max(mx, r.ele[i]);
+        long dur = estDur(r.length, r.gain);
+        String[][] cells = {{"DISTANCE", String.format(Locale.FRANCE, "%.1f", r.length / 1000), "km"}, {"D+", String.valueOf(Math.round(r.gain)), "m"},
+                {"ALT. MAX", r.hasEle ? String.valueOf(Math.round(mx)) : "--", "m"}, {"DURÉE EST.", Coach.hm(dur).replace(" min", "").replace(" h ", "h"), ""}};
+        for (int i = 0; i < 4; i++) {
+            float x = 216 + (i % 2) * 128, y = t + (i / 2) * 86;
+            text(c, cells[i][0], x, y + 18, bc6, 14, MUTE, Paint.Align.LEFT, .06f);
+            valUnit(c, x, y + 66, cells[i][1], 40, cells[i][2]);
+        }
+        // vent du jour
+        float y = t + 186;
+        hair(c, 12, y, 468, y);
+        float[] w = host.wind();
+        text(c, "VENT DU JOUR", 16, y + 22, bc6, 14, MUTE, Paint.Align.LEFT, .06f);
+        if (w != null && w[1] >= 8) {
+            double[] wf = r.windFit(w[0], w[1]);
+            int col = scoreCol(wf[0]);
+            text(c, String.valueOf(Math.round(wf[0])), 16, y + 72, bc8, 52, col, Paint.Align.LEFT, 0);
+            text(c, "/ 100", 82, y + 72, bc6, 16, MUTE, Paint.Align.LEFT, 0);
+            String l1 = String.format(Locale.FRANCE, "%d km/h de %s : %s", Math.round(w[1]), Coach.card8(w[0]).toLowerCase(Locale.FRANCE), Route.windWords(wf[1], wf[2]));
+            String l2 = wf[0] >= 70 ? "Idéal aujourd'hui : le vent te ramène à la maison."
+                    : wf[0] <= 35 ? "Mieux dans l'autre sens (note " + Math.round(100 - wf[0]) + ") : choisis « À L'ENVERS »."
+                    : "Vent surtout de côté : sans grande influence sur le retour.";
+            text(c, trunc(l1, 46), 140, y + 50, b7, 14, TXT, Paint.Align.LEFT, 0);
+            text(c, trunc(l2, 54), 140, y + 70, b6, 13, MUTE, Paint.Align.LEFT, 0);
+        } else text(c, w == null ? "Pas de prévision : connecte le wifi pour la charger." : "Vent faible aujourd'hui : il ne changera pas grand-chose.", 16, y + 56, b6, 15, TXT, Paint.Align.LEFT, 0);
+        // arrivée et nuit
+        long set = Coach.sunset(!Double.isNaN(s.lat) ? s.lat : 49.096, !Double.isNaN(s.lon) ? s.lon : 0.416, now());
+        long eta = now() + dur * 1000;
+        String ln = "Départ maintenant : arrivée vers " + Coach.clock(eta) + (set > now() ? (eta < set - 10 * 60000L ? ", avant la nuit (coucher " + Coach.clock(set) + ")." : " ⚠ après la nuit (coucher " + Coach.clock(set) + ").") : ".");
+        text(c, trunc(ln, 64), 16, y + 98, b6, 13, set > now() && eta >= set - 10 * 60000L ? ORANGE : MUTE, Paint.Align.LEFT, 0);
+        // profil
+        y += 112;
+        hair(c, 12, y, 468, y);
+        if (r.hasEle) {
+            text(c, "PROFIL", 16, y + 22, bc6, 14, MUTE, Paint.Align.LEFT, .06f);
+            double ac = r.along; r.along = -1;
+            drawRouteProfile(c, r, 0, r.length, y + 14, y + 130, null);
+            r.along = ac;
+            for (Route.Climb cl : r.climbs) {
+                float xx = (float) (16 + 448 * (cl.d0 + cl.d1) / 2 / r.length);
+                pf.setColor(alpha(BG2, 200)); c.drawCircle(xx, y + 42, 10, pf);
+                text(c, String.valueOf(cl.no), xx, y + 47, bc8, 13, TXT, Paint.Align.CENTER, 0);
+            }
+            y += 136;
+            int shown = 0;
+            float maxY = H - 64 - 70;
+            for (Route.Climb cl : r.climbs) {
+                if (y + 22 > maxY) break;
+                text(c, cl.no + "", 16, y + 18, bc8, 16, gcol(cl.avg), Paint.Align.LEFT, 0);
+                text(c, String.format(Locale.FRANCE, "km %.1f  ·  %.1f km à %.1f %%  ·  +%d m  ·  max %.0f %%", cl.d0 / 1000, (cl.d1 - cl.d0) / 1000, cl.avg, Math.round(cl.gain), cl.max),
+                        36, y + 18, b6, 14, TXT, Paint.Align.LEFT, 0);
+                y += 22; shown++;
+            }
+            if (shown < r.climbs.size()) text(c, "+ " + (r.climbs.size() - shown) + " autres montées", 36, y + 16, b6, 13, MUTE, Paint.Align.LEFT, 0);
+            if (r.climbs.isEmpty()) text(c, "Aucune montée marquée (plus de 3 % sur 400 m)", 16, y + 18, b6, 14, MUTE, Paint.Align.LEFT, 0);
+        } else text(c, "Ce fichier ne contient pas d'altitude : profil et montées indisponibles.", 16, y + 30, b6, 14, MUTE, Paint.Align.LEFT, 0);
+        // actions
+        float bt = H - 64 - 62;
+        for (int a = 0; a < 3; a++) {
+            float l = 12 + a * 152, rr = l + 144;
+            boolean on = a == rAct, del = a == 2;
+            int col = del ? ORANGE : CYAN;
+            pf.setColor(on ? col : TILE); rf.set(l, bt, rr, bt + 50); c.drawRoundRect(rf, 12, 12, pf);
+            ps.setColor(on ? col : LINE); ps.setStrokeWidth(1.5f); c.drawRoundRect(rf, 12, 12, ps);
+            text(c, ractLabel(a), (l + rr) / 2, bt + 32, bc7, 16, on ? (del || LIGHT ? 0xFFFFFFFF : 0xFF06090D) : del ? ORANGE : TXT, Paint.Align.CENTER, .06f);
+        }
+    }
+
+    public void demoInfo() {
+        java.util.List<java.io.File> fs = host.routeFiles();
+        if (!fs.isEmpty()) openInfo(fs.get(0), M_ROUTES);
+        invalidate();
+    }
 
     // ---------------------------------------------------------------- utilitaires
 
