@@ -69,12 +69,18 @@ public class StravaSync {
         busy = true; status = "En attente de l'autorisation dans Chrome…";
         new Thread(() -> {
             try {
-                server = new ServerSocket(PORT, 1, InetAddress.getByName("127.0.0.1"));
+                // écoute sur toutes les adresses (localhost peut viser ::1 en IPv6 ou 127.0.0.1)
+                server = new ServerSocket();
+                server.setReuseAddress(true);
+                server.bind(new java.net.InetSocketAddress(PORT), 4);
+                Log.i(TAG, "serveur local prêt sur le port " + PORT);
                 server.setSoTimeout(10 * 60000);
                 while (true) {
                     try (Socket s = server.accept()) {
                         BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream()));
                         String line = in.readLine();
+                        Log.i(TAG, "requête : " + line);
+                        if (!s.getInetAddress().isLoopbackAddress()) { reply(s, 404, "…"); continue; }
                         if (line == null || !line.contains("/strava")) { reply(s, 404, "…"); continue; }
                         String q = line.split(" ")[1];
                         String code = param(q, "code"), err = param(q, "error"), scope = param(q, "scope");
