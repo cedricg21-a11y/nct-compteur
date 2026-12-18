@@ -531,13 +531,15 @@ public class Coach {
                     + "vent " + Math.round(w[1]) + " km/h";
         } else b.sub = "Pas de prévision météo : connecte le wifi pour la charger.";
         // forme
-        double w7 = 0, w28 = 0; int n28 = 0;
+        double w7 = 0, w28 = 0; int n28 = 0; long oldest = now;
         for (JSONObject r : rides) {
             long ago = now - r.optLong("t");
             if (ago < 7 * 86400000L) w7 += r.optDouble("tss");
-            if (ago < 28 * 86400000L) { w28 += r.optDouble("tss"); n28++; }
+            if (ago < 28 * 86400000L) { w28 += r.optDouble("tss"); n28++; oldest = Math.min(oldest, r.optLong("t")); }
         }
-        double avgW = w28 / 4;
+        double weeks = Math.max(1, Math.min(4, (now - oldest) / (7 * 86400000.0)));
+        double avgW = Math.max(1, w28 / weeks);
+        if (weeks < 2) n28 = Math.min(n28, 2);   // moins de 2 semaines d'historique : pas encore de comparaison
         boolean loaded = false, fresh = false;
         if (n28 < 3) { b.formeV = "Historique en construction"; b.formeX = "Le bilan de forme s'affine au fil de tes sorties."; b.formeRole = 3; }
         else if (w7 > avgW * 1.2) { loaded = true; b.formeV = "Semaine chargée · TSS " + Math.round(w7); b.formeX = "+" + Math.round((w7 / avgW - 1) * 100) + " % par rapport à ta moyenne. Plutôt endurance aujourd'hui."; b.formeRole = 1; }
