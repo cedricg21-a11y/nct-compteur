@@ -30,6 +30,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- retour de l'autorisation Strava : nctcompteur://localhost/strava?code=… -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nctcompteur" android:host="localhost" />
+            </intent-filter>
         </activity>
 
         <service android:name=".RideService" android:exported="false" />

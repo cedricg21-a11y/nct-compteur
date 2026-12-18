@@ -31,7 +31,7 @@ import java.util.List;
 public class StravaSync {
     private static final String TAG = "NCT-STRAVA";
     public static final int PORT = 8723;
-    public static final String REDIRECT = "http://localhost:" + PORT + "/strava";
+    public static final String REDIRECT = "nctcompteur://localhost/strava";   // Strava rouvre l'appli avec le code
 
     public static class R { public String id, name; public double dist, gain; public boolean priv, starred; public int type; public long updated; }
 
@@ -64,53 +64,33 @@ public class StravaSync {
 
     public void forget() { disconnect(); p.edit().remove("cid").remove("secret").apply(); }
 
-    /** URL d'autorisation à ouvrir dans Chrome ; démarre le serveur local qui attend le retour */
-    public String startAuth(final Runnable done) {
-        stopServer();
-        busy = true; status = "En attente de l'autorisation dans Chrome…";
-        new Thread(() -> {
-            try {
-                // écoute sur toutes les adresses (localhost peut viser ::1 en IPv6 ou 127.0.0.1)
-                server = new ServerSocket();
-                server.setReuseAddress(true);
-                server.bind(new java.net.InetSocketAddress(PORT), 4);
-                Log.i(TAG, "serveur local prêt sur le port " + PORT);
-                server.setSoTimeout(10 * 60000);
-                while (true) {
-                    try (Socket s = server.accept()) {
-                        BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream()));
-                        String line = in.readLine();
-                        Log.i(TAG, "requête : " + line);
-                        if (!s.getInetAddress().isLoopbackAddress()) { reply(s, 404, "…"); continue; }
-                        if (line == null || !line.contains("/strava")) { reply(s, 404, "…"); continue; }
-                        String q = line.split(" ")[1];
-                        String code = param(q, "code"), err = param(q, "error"), scope = param(q, "scope");
-                        if (code == null) {
-                            reply(s, 200, page("Autorisation refusée", "Reviens dans NCT Compteur pour réessayer."));
-                            status = "Autorisation refusée (" + (err == null ? "?" : err) + ")";
-                        } else {
-                            exchange(code);
-                            boolean all = scope != null && scope.contains("read_all");
-                            reply(s, 200, page("Connecté à Strava ✓", "Tu peux revenir dans NCT Compteur."
-                                    + (all ? "" : "<br><br>Sans « voir les données privées », tes itinéraires privés n'apparaîtront pas.")));
-                            status = "Connecté" + (athlete().isEmpty() ? "" : " : " + athlete());
-                        }
-                        break;
-                    }
-                }
-            } catch (Exception e) {
-                Log.w(TAG, "auth", e);
-                status = "Échec de la connexion : " + e.getMessage();
-            } finally {
-                stopServer(); busy = false;
-                h.post(done);
-            }
-        }).start();
+    /** URL d'autorisation à ouvrir dans Chrome ; Strava revient ensuite dans l'appli (voir handleCallback) */
+    public String startAuth() {
+        busy = false; status = "En attente de l'autorisation dans Chrome…";
         try {
             return "https://www.strava.com/oauth/authorize?client_id=" + URLEncoder.encode(clientId(), "UTF-8")
                     + "&response_type=code&approval_prompt=auto&scope=" + URLEncoder.encode("read,read_all", "UTF-8")
                     + "&redirect_uri=" + URLEncoder.encode(REDIRECT, "UTF-8");
         } catch (Exception e) { return ""; }
+    }
+
+    /** retour de Strava : nctcompteur://localhost/strava?code=…&scope=… (ou ?error=access_denied) */
+    public void handleCallback(final String uri, final Runnable done) {
+        busy = true; status = "Connexion à Strava…";
+        new Thread(() -> {
+            try {
+                String code = param(uri, "code"), err = param(uri, "error"), scope = param(uri, "scope");
+                if (code == null) status = "Autorisation refusée (" + (err == null ? "?" : err) + ")";
+                else {
+                    exchange(code);
+                    status = "Connecté" + (athlete().isEmpty() ? "" : " : " + athlete());
+                    if (scope != null && !scope.contains("read_all")) status += " (itinéraires privés non autorisés)";
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "auth", e);
+                status = "Échec de la connexion : " + e.getMessage();
+            } finally { busy = false; h.post(done); }
+        }).start();
     }
 
     private void stopServer() { try { if (server != null) server.close(); } catch (Exception ignored) {} server = null; }

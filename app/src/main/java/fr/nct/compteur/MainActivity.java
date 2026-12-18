@@ -80,6 +80,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         ride.autoPause = cfg.getBoolean("autopause", true);
         if (getIntent().getStringExtra("demo") != null) { startDemo(); return; }
         restoreRoute();
+        stravaReturn(getIntent());
         ride.attach(this);
         // service de premier plan : capteurs et GPS restent actifs écran éteint
         try { startService(new android.content.Intent(this, RideService.class)); } catch (Exception ignored) {}
@@ -293,13 +294,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
     }
 
     @Override public void stravaAuthorize() {
-        String url = strava.startAuth(() -> {
-            try {
-                startActivity(new android.content.Intent(this, MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
-            } catch (Exception ignored) {}
-            if (strava.connected()) { dash.toast("STRAVA CONNECTÉ ✓", Dash.CYAN); dash.openStrava(); }
-            else dash.toast("STRAVA : " + strava.status.toUpperCase(java.util.Locale.FRANCE), Dash.ORANGE);
-        });
+        String url = strava.startAuth();
         android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
         i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
         try { i.setPackage("com.android.chrome"); startActivity(i); }
@@ -309,6 +304,21 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
     }
 
     @Override public void stravaDisconnect() { strava.disconnect(); }
+
+    /** Strava rouvre l'appli après « Autoriser » */
+    @Override protected void onNewIntent(android.content.Intent i) {
+        super.onNewIntent(i);
+        stravaReturn(i);
+    }
+
+    private void stravaReturn(android.content.Intent i) {
+        if (i == null || i.getData() == null || !"nctcompteur".equals(i.getData().getScheme()) || strava == null) return;
+        dash.toast("CONNEXION À STRAVA…", Dash.CYAN);
+        strava.handleCallback(i.getData().toString(), () -> {
+            if (strava.connected()) { dash.toast("STRAVA CONNECTÉ ✓", Dash.CYAN); dash.openStrava(); }
+            else dash.toast("STRAVA : " + strava.status.toUpperCase(java.util.Locale.FRANCE), Dash.ORANGE);
+        });
+    }
 
     // ------------------------------------------------------------ parcours
     private Route route;
