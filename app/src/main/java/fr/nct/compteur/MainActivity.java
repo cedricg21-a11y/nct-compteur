@@ -126,6 +126,10 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         if (md == 14) dash.demoAlertMenu();
         if (md == 16) { strava.demo(); dash.goHome(); dash.openStrava(); }
         if (md == 17) { dash.goHome(); dash.demoInfo(); }
+        if (md == 18 || md == 19) {
+            sim.state = "idle"; strava.demo(); dash.demoFar = md == 19;
+            dash.onSample(sim.step()); dash.goHome();
+        }
         if (md == 15) {
             try {
                 Route d1 = Route.demo(1000, 0); d1.writeGpx(new java.io.File(android.os.Environment.getExternalStorageDirectory(), "NCT/routes/Boucle du Pays d'Auge.gpx"));
