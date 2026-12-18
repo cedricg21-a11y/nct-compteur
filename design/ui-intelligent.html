@@ -1,0 +1,166 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>NCT accueil intelligent</title><style>
+@font-face{font-family:BC;src:url(fonts/bc-600.woff2);font-weight:600}
+@font-face{font-family:BC;src:url(fonts/bc-700.woff2);font-weight:700}
+@font-face{font-family:BC;src:url(fonts/bc-800.woff2);font-weight:800}
+@font-face{font-family:B;src:url(fonts/b-600.woff2);font-weight:600}
+@font-face{font-family:B;src:url(fonts/b-700.woff2);font-weight:700}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#2a2a2a;padding:84px 24px 24px;font-family:B;display:flex;gap:30px;width:2100px}
+.w{position:relative}
+.cap{position:absolute;left:0;top:-62px;font-family:BC;font-weight:800;color:#fff;font-size:26px;letter-spacing:1px;width:480px}
+.cap span{display:block;font-family:B;font-weight:600;font-size:15px;color:#9aa8b6;letter-spacing:0;margin-top:2px}
+.s{width:480px;height:800px;background:#050607;color:#eef3f7;position:relative;overflow:hidden}
+.hd{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 18px}
+.hd img{height:24px}.hd .m{font-family:BC;font-weight:600;font-size:22px;color:#b5c2cf}
+.card{margin:8px 12px 0;border-radius:8px;border:1.5px solid #22282f;background:#0b0e11;position:relative}
+.k{font-family:B;font-weight:700;font-size:13px;letter-spacing:2px;color:#8a9bb0}
+.today{height:176px;padding:14px 16px;display:flex;gap:14px}
+.big{font-family:BC;font-weight:800;font-size:44px;line-height:1}
+.sm{font-family:B;font-weight:600;font-size:15px;color:#b5c2cf;margin-top:4px}
+.night{font-family:BC;font-weight:700;font-size:20px;color:#e85022;margin-top:10px}
+.reco{height:322px;padding:14px 16px}
+.reco .nm{font-family:BC;font-weight:800;font-size:34px;margin-top:4px}
+.reco .dt{font-family:B;font-weight:600;font-size:15px;color:#b5c2cf;margin-top:2px}
+.reco .dt b{color:#eef3f7}
+.score{position:absolute;right:16px;top:12px;text-align:right}
+.score b{font-family:BC;font-weight:800;font-size:56px;line-height:1}
+.score span{display:block;font-family:B;font-weight:700;font-size:11px;letter-spacing:1.5px;color:#8a9bb0}
+.nav{position:absolute;left:12px;right:12px;bottom:92px;height:56px;display:flex;align-items:center;justify-content:space-between}
+.nav .a{width:64px;height:56px;border:1.5px solid #2b3440;border-radius:8px;display:flex;align-items:center;justify-content:center;font-family:BC;font-weight:800;font-size:34px;color:#eef3f7}
+.nav .p{font-family:BC;font-weight:700;font-size:18px;color:#8a9bb0;letter-spacing:1px}
+.nav .p i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3d4d5f;margin:0 4px}
+.nav .p i.on{background:#f2f4f6}
+.gobtn{position:absolute;left:12px;right:12px;bottom:12px;height:76px;border-radius:8px;background:#f2f4f6;color:#050607;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-family:BC;font-weight:800;font-size:46px}
+.gobtn small{font-family:B;font-size:13px;font-weight:700;opacity:.6;letter-spacing:1px;text-align:right;line-height:1.35}
+.row2{display:flex;gap:8px;margin:8px 12px 0}
+.row2 div{flex:1;height:150px;border-radius:8px;border:1.5px solid #22282f;background:#0b0e11;padding:12px 14px;position:relative}
+.row2 b{position:absolute;left:14px;bottom:12px;font-family:BC;font-weight:800;font-size:24px}
+.row2 span{font-family:B;font-weight:700;font-size:13px;color:#8a9bb0}
+.list .it{height:104px;border-bottom:1px solid #1a1f25;display:flex;align-items:center;padding:0 22px 0 26px;position:relative}
+.list .it.sel{background:#0e1216}
+.list .it.sel:before{content:"";position:absolute;left:0;top:0;bottom:0;width:8px;background:#f2f4f6}
+.list .l{flex:1}
+.list .l1{font-family:BC;font-weight:800;font-size:32px}
+.list .l2{font-family:B;font-weight:600;font-size:15px;color:#8a9bb0;margin-top:3px}
+.list .chev{font-family:BC;font-weight:700;font-size:40px;color:#3d4d5f}
+.ft{position:absolute;left:0;right:0;bottom:0;height:92px;display:flex;border-top:1px solid #1a1f25}
+.ft div{flex:1;display:flex;align-items:center;justify-content:center;font-family:BC;font-weight:800;font-size:26px;letter-spacing:2px}
+.ft .back{color:#b5c2cf;border-right:1px solid #1a1f25}
+.ft .go{background:#f2f4f6;color:#050607}
+.ft small{font-family:B;font-weight:700;font-size:11px;letter-spacing:1.5px;opacity:.55;margin-left:10px}
+</style></head><body>
+
+<!-- compas réutilisable : flèche = sens dans lequel souffle le vent (vient du NO → va vers le SE) -->
+<svg width="0" height="0" style="position:absolute"><defs>
+<g id="rose">
+  <circle cx="74" cy="74" r="64" fill="none" stroke="#1d242c" stroke-width="12"/>
+  <g font-family="BC" font-weight="800" font-size="15" text-anchor="middle"><text x="74" y="17" fill="#e85022">N</text><text x="136" y="79" fill="#5c6a78">E</text><text x="74" y="140" fill="#5c6a78">S</text><text x="12" y="79" fill="#5c6a78">O</text></g>
+</g></defs></svg>
+
+<!-- 1 -->
+<div class="w"><div class="cap">1 · AU DÉMARRAGE<span>le vent d'abord, puis la meilleure sortie qui part d'ici</span></div><div class="s">
+  <div class="hd"><img src="logo-nct.png"><span class="m">14:12 · 87 %</span></div>
+  <div class="card today">
+    <svg width="148" height="148" viewBox="0 0 148 148" style="flex:none"><use href="#rose"/>
+      <g transform="rotate(135 74 74)"><path d="M74 24 L92 58 L74 50 L56 58 Z" fill="#f2f4f6"/><rect x="70" y="50" width="8" height="70" rx="3" fill="#f2f4f6"/></g>
+    </svg>
+    <div style="padding-top:4px">
+      <div class="k">VENT DE NORD-OUEST · <b style="color:#eef3f7;font-size:15px">22 KM/H</b></div>
+      <div class="big">6 °C · sec</div>
+      <div class="sm">rafales 31 · il forcit vers 16 h</div>
+      <div class="sm">pars <b style="color:#eef3f7">vers le nord-ouest</b> : retour dos</div>
+      <div class="night">NUIT DANS 2 H 50</div>
+    </div>
+  </div>
+  <div class="card reco">
+    <div class="k">SORTIE CONSEILLÉE · 1 / 4</div>
+    <div class="score"><b style="color:#9be36a">82</b><span>NOTE VENT</span></div>
+    <div class="nm">CAFÉ LISIEUX</div>
+    <div class="dt">31,5 km · D+ 280 m · <b>départ à 0,4 km</b></div>
+    <div class="dt">aller vent de face, retour dos · rentrée <b>15:35</b></div>
+    <svg width="452" height="62" viewBox="0 6 452 70" style="margin-top:4px"><path d="M30 60 C70 14 130 58 170 26 S260 8 310 34 S390 66 420 22" stroke="#e85022" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="30" cy="60" r="7" fill="#f2f4f6"/></svg>
+    <div class="nav"><div class="a">‹</div><div class="p"><i class="on"></i><i></i><i></i><i></i></div><div class="a">›</div></div>
+    <div class="gobtn">ROULER <small>AVEC CE PARCOURS<br>START</small></div>
+  </div>
+  <div class="row2">
+    <div><span>SANS PARCOURS</span><b>LIBRE</b></div>
+    <div><span>172 KM · TSS 413</span><b>HISTORIQUE</b></div>
+    <div><span>2 CAPTEURS</span><b>RÉGLAGES</b></div>
+  </div>
+</div></div>
+
+<!-- 2 -->
+<div class="w"><div class="cap">2 · AUTRE PROPOSITION<span>‹ › pour parcourir les sorties qui partent d'ici, classées</span></div><div class="s">
+  <div class="hd"><img src="logo-nct.png"><span class="m">14:12 · 87 %</span></div>
+  <div class="card today">
+    <svg width="148" height="148" viewBox="0 0 148 148" style="flex:none"><use href="#rose"/>
+      <g transform="rotate(135 74 74)"><path d="M74 24 L92 58 L74 50 L56 58 Z" fill="#f2f4f6"/><rect x="70" y="50" width="8" height="70" rx="3" fill="#f2f4f6"/></g>
+    </svg>
+    <div style="padding-top:4px">
+      <div class="k">VENT DE NORD-OUEST · <b style="color:#eef3f7;font-size:15px">22 KM/H</b></div>
+      <div class="big">6 °C · sec</div>
+      <div class="sm">rafales 31 · il forcit vers 16 h</div>
+      <div class="sm">pars <b style="color:#eef3f7">vers le nord-ouest</b> : retour dos</div>
+      <div class="night">NUIT DANS 2 H 50</div>
+    </div>
+  </div>
+  <div class="card reco">
+    <div class="k">SORTIE CONSEILLÉE · 2 / 4</div>
+    <div class="score"><b style="color:#ffb02e">60</b><span>NOTE VENT</span></div>
+    <div class="nm">PAYS D'AUGE <span style="font-size:20px;color:#8a9bb0">À L'ENVERS</span></div>
+    <div class="dt">62,4 km · D+ 640 m · <b>départ à 1,2 km</b></div>
+    <div class="dt">dans ce sens, retour de côté · rentrée <b>16:40</b></div>
+    <svg width="452" height="62" viewBox="0 6 452 70" style="margin-top:4px"><path d="M40 40 C60 8 150 10 190 20 S300 70 360 50 S420 20 400 40 S300 74 240 66 S80 72 40 40" stroke="#e85022" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="40" cy="40" r="7" fill="#f2f4f6"/></svg>
+    <div class="nav"><div class="a">‹</div><div class="p"><i></i><i class="on"></i><i></i><i></i></div><div class="a">›</div></div>
+    <div class="gobtn">ROULER <small>AVEC CE PARCOURS<br>START</small></div>
+  </div>
+  <div class="row2">
+    <div><span>SANS PARCOURS</span><b>LIBRE</b></div>
+    <div><span>172 KM · TSS 413</span><b>HISTORIQUE</b></div>
+    <div><span>2 CAPTEURS</span><b>RÉGLAGES</b></div>
+  </div>
+</div></div>
+
+<!-- 3 -->
+<div class="w"><div class="cap">3 · AUCUN PARCOURS PRÈS D'ICI<span>en déplacement : conseil de direction pour rouler libre</span></div><div class="s">
+  <div class="hd"><img src="logo-nct.png"><span class="m">10:05 · 92 %</span></div>
+  <div class="card today" style="height:176px">
+    <svg width="148" height="148" viewBox="0 0 148 148" style="flex:none"><use href="#rose"/>
+      <g transform="rotate(250 74 74)"><path d="M74 24 L92 58 L74 50 L56 58 Z" fill="#f2f4f6"/><rect x="70" y="50" width="8" height="70" rx="3" fill="#f2f4f6"/></g>
+    </svg>
+    <div style="padding-top:4px">
+      <div class="k">VENT D'EST-NORD-EST · <b style="color:#eef3f7;font-size:15px">18 KM/H</b></div>
+      <div class="big">14 °C · sec</div>
+      <div class="sm">pluie possible vers 15 h (40 %)</div>
+      <div class="night" style="color:#8a9bb0">NUIT À 17:58</div>
+    </div>
+  </div>
+  <div class="card reco">
+    <div class="k">AUCUN DE TES PARCOURS NE PART D'ICI</div>
+    <div class="nm" style="font-size:30px;margin-top:10px">ROULE LIBRE :</div>
+    <div class="nm" style="color:#f2f4f6">PARS VERS L'EST</div>
+    <div class="dt" style="margin-top:6px">tu auras le vent dans le dos pour rentrer.<br>Le plus proche : <b>Boucle du Pays d'Auge</b>, départ à 186 km.</div>
+    <svg width="452" height="80" viewBox="0 0 452 80" style="margin-top:2px"><g transform="translate(226 40)"><path d="M-170 0 H140" stroke="#3d4d5f" stroke-width="4" stroke-dasharray="10 8"/><path d="M160 0 L132 -16 L132 16 Z" fill="#f2f4f6"/><circle cx="-170" cy="0" r="9" fill="#f2f4f6"/><text x="-170" y="34" fill="#8a9bb0" font-family="BC" font-weight="700" font-size="14" text-anchor="middle">ICI</text><text x="146" y="34" fill="#8a9bb0" font-family="BC" font-weight="700" font-size="14" text-anchor="middle">EST</text></g></svg>
+    <div class="gobtn">ROULER <small>SORTIE LIBRE<br>START</small></div>
+  </div>
+  <div class="row2">
+    <div><span>3 SUR LE COMPTEUR</span><b>PARCOURS</b></div>
+    <div><span>172 KM · TSS 413</span><b>HISTORIQUE</b></div>
+    <div><span>2 CAPTEURS</span><b>RÉGLAGES</b></div>
+  </div>
+</div></div>
+
+<!-- 4 -->
+<div class="w"><div class="cap">4 · MENUS (MÊME STYLE)<span>noir, lignes de 104 px, sélection blanche, boutons du bas pleine largeur</span></div><div class="s">
+  <div class="hd" style="border-bottom:1px solid #1a1f25"><img src="logo-nct.png"><span class="m" style="font-family:BC;font-weight:700;letter-spacing:3px;color:#eef3f7">RÉGLAGES</span></div>
+  <div class="list">
+    <div class="it sel"><div class="l"><div class="l1">CAPTEURS</div><div class="l2">2 connectés · 1 enregistré</div></div><span class="chev">›</span></div>
+    <div class="it"><div class="l"><div class="l1">PROFIL</div><div class="l2">FTP 250 W · 72 kg · CdA 0,32</div></div><span class="chev">›</span></div>
+    <div class="it"><div class="l"><div class="l1">PARCOURS</div><div class="l2">3 sur le compteur · Strava</div></div><span class="chev">›</span></div>
+    <div class="it"><div class="l"><div class="l1">ALERTES</div><div class="l2">son : critiques seulement</div></div><span class="chev">›</span></div>
+    <div class="it"><div class="l"><div class="l1">ÉCRAN ET SONS</div><div class="l2">sombre · carte NCT · auto</div></div><span class="chev">›</span></div>
+    <div class="it"><div class="l"><div class="l1">PLUS…</div><div class="l2">sortie, connexions, boutons, quitter</div></div><span class="chev">›</span></div>
+  </div>
+  <div class="ft"><div class="back">‹ RETOUR<small>TOUR</small></div><div class="go">OUVRIR ›<small>START</small></div></div>
+</div></div>
+</body></html>
