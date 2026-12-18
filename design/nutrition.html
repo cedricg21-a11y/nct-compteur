@@ -1,0 +1,142 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Alertes NCT</title><style>
+@font-face{font-family:BC;src:url(fonts/bc-600.woff2);font-weight:600}
+@font-face{font-family:BC;src:url(fonts/bc-700.woff2);font-weight:700}
+@font-face{font-family:BC;src:url(fonts/bc-800.woff2);font-weight:800}
+@font-face{font-family:B;src:url(fonts/b-600.woff2);font-weight:600}
+@font-face{font-family:B;src:url(fonts/b-700.woff2);font-weight:700}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#1b1b1b;padding:46px 20px 20px;font-family:B;display:flex;flex-wrap:wrap;gap:46px 26px;width:2100px}
+.w{position:relative}
+.cap{position:absolute;left:0;top:-34px;font-family:BC;font-weight:800;color:#fff;font-size:19px;letter-spacing:1.5px;white-space:nowrap}
+.s{position:relative;width:480px;height:800px;overflow:hidden;background:#06090d;color:#eef3f7}
+.s>img.bg{position:absolute;inset:0;width:480px;height:800px}
+.dim{position:absolute;inset:0;background:rgba(6,9,13,.35)}
+/* bandeau d'alerte */
+.al{position:absolute;left:10px;right:10px;top:52px;border-radius:16px;background:#0e151e;border:2px solid var(--c);
+  box-shadow:0 0 0 6px rgba(6,9,13,.75),0 18px 40px rgba(0,0,0,.6),0 0 40px -6px var(--c);padding:16px 18px 18px 92px;overflow:hidden}
+.al .ic{position:absolute;left:16px;top:18px;width:60px;height:60px;border-radius:50%;background:var(--c);display:flex;align-items:center;justify-content:center}
+.al .k{font-family:B;font-weight:700;font-size:12px;letter-spacing:2.4px;color:var(--c)}
+.al .t{font-family:BC;font-weight:800;font-size:34px;line-height:1;margin-top:4px;letter-spacing:.5px}
+.al .d{font-family:B;font-weight:600;font-size:16px;line-height:1.3;margin-top:7px;color:#b5c2cf}
+.al .d b{color:#eef3f7}
+.al .bar{position:absolute;left:0;bottom:0;height:4px;background:var(--c);width:var(--p)}
+.al .ok{position:absolute;right:16px;top:16px;font-family:BC;font-weight:700;font-size:14px;letter-spacing:1.5px;color:#6c7d90}
+.al.crit{top:52px;padding-top:18px}
+.al.crit .t{font-size:44px}
+.light .al{background:#fff;box-shadow:0 0 0 6px rgba(246,248,250,.8),0 18px 40px rgba(20,30,40,.25)}
+.light .al .t{color:#0b1118}.light .al .d{color:#3a4654}.light .al .d b{color:#0b1118}
+/* chips dans l'alerte */
+.row{display:flex;gap:8px;margin-top:12px}
+.chip{font-family:BC;font-weight:700;font-size:15px;letter-spacing:1px;padding:5px 11px;border-radius:14px;background:#1a2532;color:#eef3f7}
+.chip.c{background:var(--c);color:#06090d}
+/* écran plein (bilan / menu) */
+.panel{position:absolute;inset:0;background:#090e14}
+.hd{height:52px;border-bottom:1px solid #1a2532;display:flex;align-items:center;justify-content:space-between;padding:0 16px}
+.hd img{height:26px}
+.hd span{font-family:BC;font-weight:700;font-size:22px;letter-spacing:3.5px}
+.brand{position:absolute;left:16px;top:45px;width:72px;height:3px;border-radius:2px;background:linear-gradient(90deg,#00e5c8,#e85022)}
+.ft{position:absolute;left:0;right:0;bottom:0;height:64px;border-top:1px solid #1a2532;display:flex;gap:12px;padding:10px 12px}
+.ft div{flex:1;border-radius:12px;display:flex;align-items:center;justify-content:center;font-family:BC;font-weight:700;font-size:19px;letter-spacing:1.5px}
+.ft .a{background:#0e151e;border:1.5px solid #2a3746}.ft .b{background:#00e5c8;color:#090e14}
+.mrow{margin:0 12px 10px;height:62px;border-radius:14px;background:#0e151e;border:1px solid #1a2532;display:flex;align-items:center;padding:0 16px 0 20px;position:relative}
+.mrow.on{background:#13202b;border:2px solid #00e5c8}
+.mrow.on:before{content:"";position:absolute;left:0;top:16px;bottom:16px;width:5px;border-radius:3px;background:#00e5c8}
+.mrow .dot{width:12px;height:12px;border-radius:50%;margin-right:14px;flex:none}
+.mrow .l{flex:1}
+.mrow .l1{font-family:BC;font-weight:700;font-size:23px;letter-spacing:1px}
+.mrow .l2{font-family:B;font-weight:600;font-size:12.5px;color:#6c7d90;margin-top:1px}
+.mrow .ch{font-family:BC;font-weight:700;font-size:14px;letter-spacing:1.4px;padding:5px 11px;border-radius:14px;background:#00e5c8;color:#090e14}
+.mrow .ch.off{background:#6c7d90}
+/* bilan */
+.bl{padding:0 16px}
+.bt{font-family:BC;font-weight:800;font-size:40px;margin-top:22px}
+.bs{font-family:B;font-weight:600;font-size:15px;color:#6c7d90;margin-top:2px}
+.it{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid #1c2836;align-items:flex-start}
+.it .i{width:44px;height:44px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:#141f2b}
+.it .k{font-family:B;font-weight:700;font-size:11px;letter-spacing:2.2px;color:#6c7d90}
+.it .v{font-family:BC;font-weight:700;font-size:25px;line-height:1.05;margin-top:2px}
+.it .x{font-family:B;font-weight:600;font-size:14px;color:#b5c2cf;margin-top:3px;line-height:1.3}
+.adv{margin-top:16px;border-radius:16px;padding:16px 18px;background:linear-gradient(110deg,#00e5c8,#5fe0a0 45%,#ffb02e 80%,#e85022)}
+.adv .k{font-family:B;font-weight:700;font-size:12px;letter-spacing:2.4px;color:rgba(9,14,20,.75)}
+.adv .v{font-family:BC;font-weight:800;font-size:27px;color:#090e14;line-height:1.1;margin-top:4px}
+
+.btns{display:flex;gap:10px;margin-top:14px}
+.btns div{flex:1;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-family:BC;font-weight:800;font-size:20px;letter-spacing:1.5px}
+.btns .no{background:#1a2532;color:#b5c2cf;border:1.5px solid #2a3746}
+.btns .yes{background:var(--c);color:#06090d}
+.btns small{font-family:B;font-weight:700;font-size:10px;letter-spacing:1.5px;opacity:.7;margin-left:8px}
+.light .btns .no{background:#eef2f5;color:#3a4654;border-color:#c2ccd6}
+.light .btns .yes{color:#fff}
+.def{display:flex;align-items:center;gap:10px;margin-top:12px;padding:9px 12px;border-radius:10px;background:rgba(232,80,34,.14);border:1px solid rgba(232,80,34,.5)}
+.def b{font-family:BC;font-weight:800;font-size:22px;color:#ff7a4a}
+.def span{font-family:B;font-weight:600;font-size:13px;color:#e9c3b6;line-height:1.25}
+.gauge{margin-top:12px}
+.gauge .tr{height:12px;border-radius:6px;background:#1a2532;position:relative;overflow:hidden}
+.gauge .tr i{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
+.gauge .lb{display:flex;justify-content:space-between;font-family:BC;font-weight:700;font-size:14px;letter-spacing:1px;color:#6c7d90;margin-top:5px}
+.sum{padding:0 16px}
+.sum .h{font-family:BC;font-weight:800;font-size:38px;margin-top:22px}
+.sum .sb{font-family:B;font-weight:600;font-size:15px;color:#6c7d90}
+.blk{margin-top:18px;padding-bottom:16px;border-bottom:1px solid #1c2836}
+.blk .k{font-family:B;font-weight:700;font-size:12px;letter-spacing:2.2px;color:#6c7d90}
+.blk .v{font-family:BC;font-weight:800;font-size:46px;line-height:1;margin-top:6px}
+.blk .v small{font-size:20px;color:#6c7d90;font-weight:700}
+.tl{display:flex;gap:4px;margin-top:12px;height:34px;align-items:flex-end}
+.tl i{flex:1;border-radius:3px}
+.note{font-family:B;font-weight:600;font-size:14px;color:#b5c2cf;margin-top:10px;line-height:1.35}
+</style></head><body>
+
+<div class="w"><div class="cap">RAPPEL MANGER · AVEC VALIDATION</div><div class="s">
+<img class="bg" src="alert-bg/1-live.png"><div class="dim"></div>
+<div class="al" style="--c:#ffb02e">
+  <div class="ic"><svg width="30" height="30" viewBox="0 0 24 24"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16 3c-2 0-3 3-3 6s1 4 3 4v8" stroke="#06090d" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg></div>
+  <div class="k">RAVITAILLEMENT · 1 H 12</div>
+  <div class="t">MANGE 30 G</div>
+  <div class="d">Tu roules à <b>IF 0.78</b> : objectif <b>60 g/h</b>.<br>Barre, gel, pâte de fruits…</div>
+  <div class="gauge"><div class="tr"><i style="width:64%;background:linear-gradient(90deg,#e85022,#ffb02e 40%,#9be36a)"></i></div>
+    <div class="lb"><span>CARBURANT ESTIMÉ</span><span style="color:#eef3f7">64 % · ~2 H 40 D'AUTONOMIE</span></div></div>
+  <div class="btns"><div class="no">PAS ENCORE<small>TOUR</small></div><div class="yes">C'EST FAIT ✓<small>START</small></div></div>
+</div></div></div>
+
+<div class="w"><div class="cap">RAPPEL SUIVANT · DÉFICIT PRIS EN COMPTE</div><div class="s">
+<img class="bg" src="alert-bg/1-live.png"><div class="dim"></div>
+<div class="al" style="--c:#e85022">
+  <div class="ic"><svg width="30" height="30" viewBox="0 0 24 24"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16 3c-2 0-3 3-3 6s1 4 3 4v8" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg></div>
+  <div class="k">RAVITAILLEMENT · RAPPEL AVANCÉ</div>
+  <div class="t">MANGE 50 G MAINTENANT</div>
+  <div class="d">2 rappels sans manger : la fringale guette.</div>
+  <div class="def"><b>−80 G</b><span>de retard sur ton objectif.<br>Fringale estimée dans <b style="color:#fff;font-size:13px">≈ 35 min</b> à ce rythme.</span></div>
+  <div class="gauge"><div class="tr"><i style="width:22%;background:#e85022"></i></div>
+    <div class="lb"><span>CARBURANT ESTIMÉ</span><span style="color:#ff7a4a">22 %</span></div></div>
+  <div class="btns"><div class="no">PAS ENCORE<small>TOUR</small></div><div class="yes" style="color:#fff">C'EST FAIT ✓<small>START</small></div></div>
+</div></div></div>
+
+<div class="w"><div class="cap">RAPPEL BOIRE · THÈME CLAIR</div><div class="s light">
+<img class="bg" src="alert-bg/L-1-live.png">
+<div class="al" style="--c:#00a58f">
+  <div class="ic"><svg width="30" height="30" viewBox="0 0 24 24"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z" fill="#fff"/></svg></div>
+  <div class="k" style="color:#00a58f">HYDRATATION · 24 °C</div>
+  <div class="t">BOIS 1/4 DE BIDON</div>
+  <div class="d">Avec cette chaleur : <b>750 ml/h</b>. Bu depuis le départ : <b>0,9 L</b> sur 1,3 L conseillés.</div>
+  <div class="btns"><div class="no">PAS ENCORE<small>TOUR</small></div><div class="yes">C'EST FAIT ✓<small>START</small></div></div>
+</div></div></div>
+
+<div class="w"><div class="cap">FIN DE SORTIE · BILAN RAVITO</div><div class="s">
+<div class="panel">
+  <div class="hd"><img src="logo-nct.png"><span>RAVITO</span></div><div class="brand"></div>
+  <div class="sum">
+    <div class="h">Bilan carburant</div>
+    <div class="sb">3 h 05 · 1 840 kJ · IF 0.74</div>
+    <div class="blk"><div class="k">GLUCIDES</div><div class="v">150 <small>/ 185 G CONSEILLÉS</small></div>
+      <div class="gauge"><div class="tr"><i style="width:81%;background:#ffb02e"></i></div></div>
+      <div class="tl"><i style="height:100%;background:#ffb02e"></i><i style="height:100%;background:#ffb02e"></i><i style="height:40%;background:#e85022"></i><i style="height:40%;background:#e85022"></i><i style="height:100%;background:#ffb02e"></i><i style="height:100%;background:#ffb02e"></i><i style="height:100%;background:#ffb02e"></i></div>
+      <div class="note">2 rappels repoussés vers 1 h 30. Le creux de puissance à 1 h 50 (−12 %) arrive juste après.</div></div>
+    <div class="blk"><div class="k">HYDRATATION</div><div class="v" style="color:#00e5c8">1,6 <small>/ 1,8 L CONSEILLÉS</small></div>
+      <div class="gauge"><div class="tr"><i style="width:89%;background:#00e5c8"></i></div></div></div>
+    <div class="blk" style="border:none"><div class="k">POUR LA PROCHAINE</div>
+      <div class="note" style="font-size:16px;color:#eef3f7">Sur 3 h à ce rythme, prévois <b>4 barres ou gels</b> et <b>2 bidons</b>. Le compteur te rappellera <b>15 min plus tôt</b> si tu repousses encore.</div></div>
+  </div>
+  <div class="ft"><div class="b">CONTINUER ›</div></div>
+</div></div></div>
+
+</body></html>
