@@ -165,6 +165,22 @@ public class Route {
             }
         }
         if (up) segs.add(new int[]{lo, hi});
+        // découpe les montées séparées par un long replat (≥ 600 m à moins de 1 %)
+        List<int[]> cut = new ArrayList<>();
+        for (int[] sg : segs) {
+            int a0 = sg[0], runS = -1;
+            for (int i = sg[0]; i + 10 <= sg[1]; i++) {
+                boolean flat = (ele[i + 10] - ele[i]) / (dist[i + 10] - dist[i]) < 0.01;
+                if (flat) { if (runS < 0) runS = i; }
+                else {
+                    if (runS >= 0 && dist[i] - dist[runS] >= 600) { if (runS > a0) cut.add(new int[]{a0, runS}); a0 = i; }
+                    runS = -1;
+                }
+            }
+            if (runS >= 0 && dist[sg[1]] - dist[runS] >= 600) { if (runS > a0) cut.add(new int[]{a0, runS}); }
+            else cut.add(new int[]{a0, sg[1]});
+        }
+        segs = cut;
         int no = 1;
         for (int[] s : segs) {
             int a = s[0], b = s[1];

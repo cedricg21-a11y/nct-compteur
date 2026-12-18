@@ -107,7 +107,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
             if (lapAt > 0 && sim.time() % lapAt == 0) dash.newLapQuiet();
         }
         if (route != null && getIntent().getStringExtra("offr") != null) {
-            route.started = true; route.offRoute = true; route.off = 140; route.rejoinBearing = (sim.step().bearing + 215) % 360;
+            freezeRoute = true; route.started = true; route.offRoute = true; route.off = 140; route.rejoinBearing = (sim.step().bearing + 215) % 360;
         }
         dash.quiet = getIntent().getStringExtra("toast") == null;
         dash.goDash();
@@ -234,7 +234,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
     // ------------------------------------------------------------ Ride.Ui
 
     @Override public void sample(Ride.Sample s) {
-        if (route != null && s.sGps && !Double.isNaN(s.lat)) route.update(s.lat, s.lon);
+        if (route != null && s.sGps && !Double.isNaN(s.lat) && !freezeRoute) route.update(s.lat, s.lon);
         if (dash != null) dash.onSample(s);
         if (map != null) map.update(s);
         if (wind != null && sim == null) wind.maybeRefresh(Double.isNaN(s.lat) ? 49.096 : s.lat, Double.isNaN(s.lon) ? 0.416 : s.lon);
@@ -257,6 +257,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
     @Override public void radarBeep() { if (radarSound()) playAlarm(radarId, 900); }
     // ------------------------------------------------------------ parcours
     private Route route;
+    private boolean freezeRoute;   // démo : fige l'état hors parcours
 
     @Override public Route route() { return route; }
     @Override public java.util.List<java.io.File> routeFiles() { return Route.files(); }
