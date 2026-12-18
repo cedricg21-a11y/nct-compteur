@@ -613,9 +613,7 @@ public class Dash extends View {
                     mapExplore = !mapExplore; host.mapExplore(mapExplore); ignoreUp = true; invalidate(); return true;
                 }
                 if (mapExplore && navRoute() != null && x < 190 && Math.abs(y - (mb - 47)) < 25) { host.mapShowRoute(); ignoreUp = true; return true; }
-                // un geste sur la carte passe en exploration : on peut la déplacer et la pincer librement
-                if (!mapExplore) { mapExplore = true; host.mapExplore(true); invalidate(); }
-                return false;
+                if (mapExplore) return false; // carte débloquée : elle reçoit le geste (déplacement, pincement)
             }
             return true;
         }
@@ -972,8 +970,18 @@ public class Dash extends View {
                 // retour automatique sur ta position après 25 s sans toucher la carte
                 if (host.mapIdleMs() > 25000) { mapExplore = false; post(() -> host.mapExplore(false)); }
             } else {
+                // bouton « débloquer la carte » : flèches dans les 4 directions
                 roundBtn(c, 444, mb - 46, null);
-                ps.setColor(TXT); ps.setStrokeWidth(2.5f); c.drawCircle(441, mb - 49, 7, ps); c.drawLine(446, mb - 44, 452, mb - 38, ps);
+                float bx = 444, by = mb - 46;
+                ps.setColor(TXT); ps.setStrokeWidth(2.4f); ps.setStrokeCap(Paint.Cap.ROUND);
+                c.drawLine(bx - 12, by, bx + 12, by, ps); c.drawLine(bx, by - 12, bx, by + 12, ps);
+                pf.setColor(TXT);
+                for (int a = 0; a < 4; a++) {
+                    c.save(); c.rotate(a * 90, bx, by);
+                    path.reset(); path.moveTo(bx, by - 15); path.lineTo(bx - 5, by - 9); path.lineTo(bx + 5, by - 9); path.close(); c.drawPath(path, pf);
+                    c.restore();
+                }
+                ps.setStrokeCap(Paint.Cap.BUTT);
             }
             // petite boussole (inutile en exploration : la carte est alors orientée nord)
             if (!mapExplore) {
