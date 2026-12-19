@@ -50,6 +50,11 @@ public final class Opts {
     static int voice() { return gi("voiceI", 2); }
     /** locuteur du modèle de voix (Siwis : une seule voix) */
     static int voiceSid() { return 0; }
+    static final String[] VOICE_VOL = {"40 %", "60 %", "80 %", "100 %", "100 % + BOOST"};
+    static final float[] VOICE_VOL_F = {.4f, .6f, .8f, 1f, 1f};
+    static int voiceVolI() { return Math.min(VOICE_VOL.length - 1, gi("voiceVolI", 4)); }
+    /** amplification du son de la voix (le boost pousse plus fort, avec un léger écrêtage) */
+    static float voiceGain() { return voiceVolI() == 4 ? 2.6f : 1.6f; }
 
     // ---- heure de retour (pour une sortie, effacée après)
     /** heure à laquelle il faut être rentré (ms), 0 = pas d'heure */

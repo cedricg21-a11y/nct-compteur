@@ -344,6 +344,8 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
     private static Voice voice;
     @Override public void say(String text, boolean urgent) { if (voice != null) voice.say(text, urgent); }
     @Override public void voiceRetry() {}
+    @Override public boolean voiceReady() { return voice != null && voice.canSpeak(); }
+    @Override public void voiceVolume() { if (voice != null) voice.volumeChanged(); }
     @Override public String voiceStatus() { return voice == null ? "voix indisponible" : voice.statusTxt(); }
 
     @Override public void afterRide(String name) {

@@ -163,10 +163,13 @@ public class Voice {
     }
 
     private void write(AudioTrack tr, float[] f) {
+        float gain = Opts.voiceGain();
         short[] s = new short[f.length];
         for (int i = 0; i < f.length; i++) {
-            float v = f[i] * 1.6f;                         // un peu plus fort : on roule dans le vent
-            s[i] = (short) (Math.max(-1f, Math.min(1f, v)) * 32767);
+            float v = f[i] * gain;                          // plus fort : on roule dans le vent
+            if (v > .9f) v = .9f + .1f * (float) Math.tanh((v - .9f) * 10);       // écrêtage doux
+            else if (v < -.9f) v = -.9f - .1f * (float) Math.tanh((-v - .9f) * 10);
+            s[i] = (short) (v * 32767);
         }
         if (tr.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) tr.play();
         tr.write(s, 0, s.length);
@@ -179,11 +182,19 @@ public class Voice {
         try { tr.pause(); tr.flush(); tr.play(); framesWritten = tr.getPlaybackHeadPosition() & 0xFFFFFFFFL; } catch (Exception ignored) {}
     }
 
+    /** le volume vient de changer : on le réapplique tout de suite */
+    public synchronized void volumeChanged() {
+        if (savedVol < 0) return;
+        int mx = am.getStreamMaxVolume(AudioManager.STREAM_ALARM);
+        try { am.setStreamVolume(AudioManager.STREAM_ALARM, Math.max(1, Math.round(mx * Opts.VOICE_VOL_F[Opts.voiceVolI()])), 0); } catch (Exception ignored) {}
+    }
+
     private synchronized void louder() {
         try {
             if (savedVol < 0) {
                 savedVol = am.getStreamVolume(AudioManager.STREAM_ALARM);
-                am.setStreamVolume(AudioManager.STREAM_ALARM, am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0);
+                int mx = am.getStreamMaxVolume(AudioManager.STREAM_ALARM);
+                am.setStreamVolume(AudioManager.STREAM_ALARM, Math.max(1, Math.round(mx * Opts.VOICE_VOL_F[Opts.voiceVolI()])), 0);
             }
         } catch (Exception ignored) {}
     }

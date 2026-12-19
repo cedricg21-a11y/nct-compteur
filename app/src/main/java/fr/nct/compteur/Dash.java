@@ -87,6 +87,8 @@ public class Dash extends View {
         void say(String text, boolean urgent);
         String voiceStatus();
         void voiceRetry();
+        boolean voiceReady();
+        void voiceVolume();
     }
 
     // ---------------------------------------------------------------- menus
@@ -99,7 +101,7 @@ public class Dash extends View {
     static final String[][] SUB = {
             {"PAUSE AUTOMATIQUE", "SEUIL DE PAUSE", "DÉLAI AVANT PAUSE", "DÉPART AUTOMATIQUE", "TOUR AUTOMATIQUE",
                     "PUISSANCE AFFICHÉE", "MOYENNE PUISSANCE", "MOYENNE CADENCE", "HEURE DE RETOUR", "ENVOI SUR STRAVA"},
-            {"LUMINOSITÉ", "THÈME", "STYLE DE CARTE", "PAGE AU DÉPART", "GRIMPÉE AUTOMATIQUE", "CARTE AUX VIRAGES", "DÉFILEMENT DES PAGES", "VOIX", "ALERTES RADAR"},
+            {"LUMINOSITÉ", "THÈME", "STYLE DE CARTE", "PAGE AU DÉPART", "GRIMPÉE AUTOMATIQUE", "CARTE AUX VIRAGES", "DÉFILEMENT DES PAGES", "VOIX", "VOLUME DE LA VOIX", "ALERTES RADAR"},
             {"WI-FI", "BLUETOOTH", "PARAMÈTRES ANDROID"},
             {"SÉCURITÉ", "ÉNERGIE", "MANGER / BOIRE", "VENT", "PARCOURS", "MATÉRIEL", "FORME ET RECORDS", "BRIEFING AU DÉPART", "SON DES ALERTES", "PORTIONS"},
             {"WI-FI", "BLUETOOTH", "PARAMÈTRES ANDROID", "BOUTONS", "QUITTER"}};
@@ -108,7 +110,7 @@ public class Dash extends View {
             "le chrono démarre dès que tu roules", "un tour est marqué tout seul", "lissage des watts en gros chiffres",
             "compter ou non la roue libre (0 W)", "compter ou non les arrêts de pédalage", "le compteur te dit quand faire demi-tour", "envoi du .fit en fin de sortie"};
     static final String[] SUBD1 = {"luminosité de l'écran", "sombre ou clair", "NCT ou standard (comparaison)", "page affichée en lançant la sortie",
-            "passe sur GRIMPÉE en montée, puis revient", "passe sur CARTE avant un virage du parcours", "les pages défilent toutes seules", "VOICE", "bip quand un véhicule arrive"};
+            "passe sur GRIMPÉE en montée, puis revient", "passe sur CARTE avant un virage du parcours", "les pages défilent toutes seules", "VOICE", "appuie pour changer et entendre un essai", "bip quand un véhicule arrive"};
     static final String[] SUBD4 = {"réglages Wi-Fi d'Android", "réglages Bluetooth d'Android",
             "tous les réglages Android", "réapprendre les 4 boutons", "fermer NCT Compteur"};
     static final String[] SUBD3 = {"nuit, pluie, verglas, capteur perdu", "réservoir bas, départ trop rapide, dérive FC",
@@ -287,6 +289,11 @@ public class Dash extends View {
                 host.voiceRetry();
                 int v = Opts.next("voiceI", 2, Opts.VOICE.length);
                 if (v > 0) host.say(v == 1 ? "Je lirai les alertes." : "Je lirai les alertes, les virages et les tours.", true);
+            } else if (i == 8) {
+                int v = Opts.next("voiceVolI", 4, Opts.VOICE_VOL.length);
+                host.voiceVolume();
+                if (!host.voiceReady()) toast("VOIX PAS ENCORE PRÊTE", AMBER);
+                else host.say((v == 4 ? "Volume maximum, avec boost." : "Volume " + Opts.VOICE_VOL[v].replace(" %", "") + " pour cent.") + " Demi-tour dans 5 minutes.", true);
             } else { host.setRadarSound(!host.radarSound()); if (host.radarSound()) host.radarBeep(); }
         } else {
             if (i == 0) host.openSettings(android.provider.Settings.ACTION_WIFI_SETTINGS);
@@ -326,6 +333,7 @@ public class Dash extends View {
             if (i == 5) return Opts.autoMapTurn() ? "OUI" : "NON";
             if (i == 6) return Opts.autoScroll() == 0 ? "NON" : "TOUTES LES " + Opts.autoScroll() + " S";
             if (i == 7) return Opts.VOICE[Opts.voice()];
+            if (i == 8) return Opts.VOICE_VOL[Opts.voiceVolI()];
             return host.radarSound() ? "SON ACTIVÉ" : "SON COUPÉ";
         }
         return "›";
