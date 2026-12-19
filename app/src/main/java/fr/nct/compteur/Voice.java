@@ -48,8 +48,6 @@ public class Voice {
     private final File dir;
     private OfflineTts tts;
     private TextToSpeech atts;
-    private AudioTrack track;
-    private long framesWritten;
     private int savedVol = -1;
     private final ArrayDeque<String> queue = new ArrayDeque<>();
     private volatile boolean cancel;
@@ -75,7 +73,7 @@ public class Voice {
 
     public String statusTxt() {
         switch (nct) {
-            case 3: return "voix NCT prête";
+            case 3: return playErr.isEmpty() ? "voix NCT prête" : "son : " + (playErr.length() > 40 ? playErr.substring(0, 40) : playErr);
             case 2: return "préparation de la voix NCT…";
             case 1: return "téléchargement de la voix NCT · " + dlPct + " %";
             case -1: return "voix NCT : " + err;
@@ -129,57 +127,63 @@ public class Voice {
         }
     }
 
+    public volatile String playErr = "";
+    private volatile AudioTrack playing;
+
     private void speakPart(String text) {
         try {
             long t0 = System.currentTimeMillis();
-            AudioTrack tr = track();
-            louder();
-            final boolean[] first = {true};
-            GeneratedAudio a = tts.generateWithCallback(text, Opts.voiceSid(), 1.0f, samples -> {
-                if (cancel) return 0;
-                if (first[0]) { first[0] = false; Log.i(TAG, "1re phrase prête en " + (System.currentTimeMillis() - t0) + " ms"); }
-                write(tr, samples);
-                return 1;
-            });
-            long ms = a == null ? 0 : a.getSamples().length * 1000L / Math.max(1, a.getSampleRate());
-            Log.i(TAG, "« " + text + " » : calcul " + (System.currentTimeMillis() - t0) + " ms pour " + ms + " ms de son");
+            GeneratedAudio a = tts.generate(text, Opts.voiceSid(), 1.0f);
+            if (cancel || a == null) return;
+            float[] f = a.getSamples();
+            Log.i(TAG, "« " + text + " » : calcul " + (System.currentTimeMillis() - t0) + " ms pour " + f.length * 1000L / Math.max(1, a.getSampleRate()) + " ms de son");
             String tw = testWav;
-            if (tw != null && a != null) { testWav = null; a.save(tw); Log.i(TAG, "enregistré " + tw); }
-        } catch (Throwable e) { Log.e(TAG, "synthèse", e); }
+            if (tw != null) { testWav = null; a.save(tw); Log.i(TAG, "enregistré " + tw); }
+            play(f, a.getSampleRate());
+        } catch (Throwable e) { Log.e(TAG, "synthèse", e); playErr = String.valueOf(e.getMessage()); }
     }
 
-    private AudioTrack track() {
-        if (track != null) return track;
-        int sr = tts.getSampleRate();
-        track = new AudioTrack.Builder()
-                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(sr).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                .setBufferSizeInBytes(sr * 2 * 20)
-                .setTransferMode(AudioTrack.MODE_STREAM).build();
-        track.play();
-        return track;
-    }
-
-    private void write(AudioTrack tr, float[] f) {
+    /** joue une phrase en entier (piste statique, le même canal « alarme » que les bips) puis attend la fin */
+    private void play(float[] f, int sr) {
         float gain = Opts.voiceGain();
-        short[] s = new short[f.length];
+        int pad = sr / 10;                                   // 0,1 s de silence au début : certains haut-parleurs mangent l'attaque
+        short[] s = new short[f.length + pad];
         for (int i = 0; i < f.length; i++) {
             float v = f[i] * gain;                          // plus fort : on roule dans le vent
             if (v > .9f) v = .9f + .1f * (float) Math.tanh((v - .9f) * 10);       // écrêtage doux
             else if (v < -.9f) v = -.9f - .1f * (float) Math.tanh((-v - .9f) * 10);
-            s[i] = (short) (v * 32767);
+            s[pad + i] = (short) (v * 32767);
         }
-        if (tr.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) tr.play();
-        tr.write(s, 0, s.length);
-        framesWritten += s.length;
+        AudioTrack tr = null;
+        try {
+            louder();
+            tr = new AudioTrack.Builder()
+                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                    .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sr).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setBufferSizeInBytes(s.length * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC).build();
+            int w = tr.write(s, 0, s.length);
+            if (w < s.length) throw new IllegalStateException("écriture audio " + w + "/" + s.length);
+            playing = tr;
+            tr.play();
+            long end = System.currentTimeMillis() + s.length * 1000L / sr + 1500;
+            while (!cancel && System.currentTimeMillis() < end && tr.getPlaybackHeadPosition() < s.length) Thread.sleep(40);
+            playErr = "";
+            Log.i(TAG, "lu : " + tr.getPlaybackHeadPosition() + " / " + s.length + " échantillons");
+        } catch (Throwable e) {
+            Log.e(TAG, "lecture", e);
+            playErr = String.valueOf(e.getMessage());
+        } finally {
+            playing = null;
+            if (tr != null) try { tr.stop(); tr.release(); } catch (Exception ignored) {}
+        }
     }
 
     private void flushTrack() {
-        AudioTrack tr = track;
-        if (tr == null) return;
-        try { tr.pause(); tr.flush(); tr.play(); framesWritten = tr.getPlaybackHeadPosition() & 0xFFFFFFFFL; } catch (Exception ignored) {}
+        AudioTrack tr = playing;
+        if (tr != null) try { tr.pause(); } catch (Exception ignored) {}
     }
 
     /** le volume vient de changer : on le réapplique tout de suite */
@@ -201,8 +205,7 @@ public class Voice {
 
     private synchronized void restoreIfIdle() {
         if (savedVol < 0) return;
-        boolean busy = (atts != null && sys == 1 && atts.isSpeaking())
-                || (track != null && (track.getPlaybackHeadPosition() & 0xFFFFFFFFL) < framesWritten);
+        boolean busy = (atts != null && sys == 1 && atts.isSpeaking()) || playing != null;
         if (busy) return;
         try { am.setStreamVolume(AudioManager.STREAM_ALARM, savedVol, 0); } catch (Exception ignored) {}
         savedVol = -1;

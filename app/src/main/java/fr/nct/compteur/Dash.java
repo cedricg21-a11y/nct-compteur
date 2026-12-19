@@ -292,7 +292,7 @@ public class Dash extends View {
             } else if (i == 8) {
                 int v = Opts.next("voiceVolI", 4, Opts.VOICE_VOL.length);
                 host.voiceVolume();
-                if (!host.voiceReady()) toast("VOIX PAS ENCORE PRÊTE", AMBER);
+                if (!host.voiceReady()) toast(trunc(host.voiceStatus().toUpperCase(Locale.FRANCE), 34), AMBER);
                 else host.say((v == 4 ? "Volume maximum, avec boost." : "Volume " + Opts.VOICE_VOL[v].replace(" %", "") + " pour cent.") + " Demi-tour dans 5 minutes.", true);
             } else { host.setRadarSound(!host.radarSound()); if (host.radarSound()) host.radarBeep(); }
         } else {
