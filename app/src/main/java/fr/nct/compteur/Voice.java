@@ -121,7 +121,15 @@ public class Voice {
         }
     }
 
+    /** phrase par phrase : la première est dite pendant que la suivante se calcule */
     private void speakNow(String text) {
+        for (String part : text.split("(?<=[.!?:;])\\s+")) {
+            if (cancel) return;
+            if (!part.trim().isEmpty()) speakPart(part);
+        }
+    }
+
+    private void speakPart(String text) {
         try {
             long t0 = System.currentTimeMillis();
             AudioTrack tr = track();
