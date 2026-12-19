@@ -1,0 +1,20 @@
+12-19 10:54:29.977  2744  2744 I SVOX Pico Engine: loaded en-US successfully
+12-19 10:54:30.156  6733  6733 I TextToSpeech: Connected to ComponentInfo{com.svox.pico/com.svox.pico.PicoService}
+12-19 10:54:30.163  6733  6778 I TextToSpeech: Set up connection to ComponentInfo{com.svox.pico/com.svox.pico.PicoService}
+12-19 10:54:30.177  2744  6753 I SVOX Pico Engine: loaded fr-FR successfully
+12-19 10:54:34.695  6797  6815 W sherpa-onnx: /home/runner/work/sherpa-onnx/sherpa-onnx/sherpa-onnx/jni/offline-tts.cc:operator():481
+12-19 10:54:34.695  6797  6815 W sherpa-onnx: OfflineTtsConfig(model=OfflineTtsModelConfig(vits=OfflineTtsVitsModelConfig(model="/data/user/0/fr.nct.compteur/files/voix/model.onnx", lexicon="", tokens="/data/user/0/fr.nct.compteur/files/voix/tokens.txt", data_dir="/data/user/0/fr.nct.compteur/files/voix/espeak-ng-data", noise_scale=0.667, noise_scale_w=0.8, length_scale=1), matcha=OfflineTtsMatchaModelConfig(acoustic_model="", vocoder="", lexicon="", tokens="", data_dir="", noise_scale=1, length_scale=1), kokoro=OfflineTtsKokoroModelConfig(model="", voices="", tokens="", lexicon="", data_dir="", length_scale=1, lang=""), zipvoice=OfflineTtsZipvoiceModelConfig(tokens="", encoder="", decoder="", vocoder="", data_dir="", lexicon="", feat_scale=0.1, t_shift=0.5, target_rms=0.1, guidance_scale=1), kitten=OfflineTtsKittenModelConfig(model="", voices="", tokens="", data_dir="", length_scale=1), pocket=OfflineTtsPocketModelConfig(lm_flow="", lm_main="", encoder="", decoder="", text_conditioner="", vocab_json="", token_scores_json="", voice_embedding_cac
+12-19 10:54:34.698  6797  6797 I TextToSpeech: Sucessfully bound to com.svox.pico
+12-19 10:54:34.699  2744  2744 V SynthProxy: About to load libttspico.so, applyFilter=true
+12-19 10:54:34.707  2744  2744 I SVOX Pico Engine: loaded en-US successfully
+12-19 10:54:35.106  6797  6797 I TextToSpeech: Connected to ComponentInfo{com.svox.pico/com.svox.pico.PicoService}
+12-19 10:54:35.107  6797  6841 I TextToSpeech: Set up connection to ComponentInfo{com.svox.pico/com.svox.pico.PicoService}
+12-19 10:54:35.115  2744  6817 I SVOX Pico Engine: loaded fr-FR successfully
+12-19 10:54:40.623  6860  6860 I TextToSpeech: Sucessfully bound to com.svox.pico
+12-19 10:54:40.623  6860  6878 W sherpa-onnx: /home/runner/work/sherpa-onnx/sherpa-onnx/sherpa-onnx/jni/offline-tts.cc:operator():481
+12-19 10:54:40.623  6860  6878 W sherpa-onnx: OfflineTtsConfig(model=OfflineTtsModelConfig(vits=OfflineTtsVitsModelConfig(model="/data/user/0/fr.nct.compteur/files/voix/model.onnx", lexicon="", tokens="/data/user/0/fr.nct.compteur/files/voix/tokens.txt", data_dir="/data/user/0/fr.nct.compteur/files/voix/espeak-ng-data", noise_scale=0.667, noise_scale_w=0.8, length_scale=1), matcha=OfflineTtsMatchaModelConfig(acoustic_model="", vocoder="", lexicon="", tokens="", data_dir="", noise_scale=1, length_scale=1), kokoro=OfflineTtsKokoroModelConfig(model="", voices="", tokens="", lexicon="", data_dir="", length_scale=1, lang=""), zipvoice=OfflineTtsZipvoiceModelConfig(tokens="", encoder="", decoder="", vocoder="", data_dir="", lexicon="", feat_scale=0.1, t_shift=0.5, target_rms=0.1, guidance_scale=1), kitten=OfflineTtsKittenModelConfig(model="", voices="", tokens="", data_dir="", length_scale=1), pocket=OfflineTtsPocketModelConfig(lm_flow="", lm_main="", encoder="", decoder="", text_conditioner="", vocab_json="", token_scores_json="", voice_embedding_cac
+12-19 10:54:40.624  2744  2744 V SynthProxy: About to load libttspico.so, applyFilter=true
+12-19 10:54:40.625  2744  2744 I SVOX Pico Engine: loaded en-US successfully
+12-19 10:54:41.004  6860  6860 I TextToSpeech: Connected to ComponentInfo{com.svox.pico/com.svox.pico.PicoService}
+12-19 10:54:41.005  6860  6904 I TextToSpeech: Set up connection to ComponentInfo{com.svox.pico/com.svox.pico.PicoService}
+12-19 10:54:41.021  2744  6879 I SVOX Pico Engine: loaded fr-FR successfully

@@ -1,0 +1,14 @@
+--------- beginning of main
+--------- beginning of system
+12-19 10:54:45.559  6927  6927 I NCT-VOIX: préparation de la voix NCT…
+12-19 10:54:46.093  6927  6945 I NCT-VOIX: voix NCT chargée en 721 ms, 2 cœurs, x86
+12-19 10:54:47.658  6927  6945 I NCT-VOIX: « c'est parti. » : calcul 97 ms pour 684 ms de son
+12-19 10:54:47.658  6927  6945 I NCT-VOIX: enregistré /storage/emulated/0/NCT/voix-test.wav
+12-19 10:54:48.562  6927  6945 I NCT-VOIX: lu : 17309 / 17309 échantillons
+12-19 10:54:48.783  6927  6945 I NCT-VOIX: « retour prévu à midi. » : calcul 220 ms pour 1416 ms de son
+12-19 10:54:50.316  6927  6945 I NCT-VOIX: lu : 33437 / 33437 échantillons
+12-19 10:54:50.576  6927  6945 I NCT-VOIX: « demi-tour dans 15 minutes : » : calcul 259 ms pour 1764 ms de son
+12-19 10:54:52.429  6927  6945 I NCT-VOIX: lu : 41117 / 41117 échantillons
+12-19 10:54:52.677  6927  6945 I NCT-VOIX: « maison à 21 kilomètres. » : calcul 247 ms pour 1811 ms de son
+12-19 10:54:54.609  6927  6945 I NCT-VOIX: lu : 42141 / 42141 échantillons
+12-19 10:54:54.926  6927  6945 I NCT-VOIX: « dans 300 mètres, tourne à droite. » : calcul 316 ms pour 2117 ms de son
