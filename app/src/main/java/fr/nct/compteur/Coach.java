@@ -79,6 +79,9 @@ public class Coach {
     final double[] rideBest = new double[4]; final long[] recPendingT = new long[4];
     // demi-tour
     double lastHomeD = -1; long lastHomeDSec; boolean awayGrowing;
+    // heure de retour : arrivée estimée, minutes avant le demi-tour (NaN si déjà sur le retour ou sans objet)
+    public long backEta; public double backTurnMin = Double.NaN; public boolean backHome;
+    double maxDHome; final double[] marginH = new double[11]; int marginN; double turnRate = 2;
     // pour le bilan
     public Summary last;
 
@@ -93,6 +96,7 @@ public class Coach {
         ringI = ringN = 0; ringSum = new double[4];
         for (int i = 0; i < 4; i++) { rideBest[i] = 0; recPendingT[i] = 0; }
         lastHomeD = -1; awayGrowing = false;
+        backEta = 0; backTurnMin = Double.NaN; backHome = false; maxDHome = 0; marginN = 0; turnRate = 2;
     }
 
     // ------------------------------------------------------------------ affichage
@@ -191,6 +195,7 @@ public class Coach {
         energy(s, m);
         wind(s, m, w, fc, dHome, road, vRet, retMin, headHome, headNow, avgSpd);
         material(s, sBat, retMin);
+        back(dHome, road, retMin);
         if (rt != null) nav(s, m, w, retMin, road);
         records(s, p);
         schedule(s, m, hard);
@@ -331,6 +336,64 @@ public class Coach {
         Alert a = base(id, "sec", 0); a.critical = true;
         a.kicker = "CAPTEUR"; a.title = t; a.d1 = d; a.d2 = "Reconnexion automatique en cours…";
         push(a);
+    }
+
+    // ------------------------------------------------------------------ heure de retour (« je dois être rentré à 12 h »)
+    private void back(double dHome, double road, double retMin) {
+        long target = Opts.backBy();
+        if (target <= 0) { backEta = 0; backTurnMin = Double.NaN; return; }
+        long now = System.currentTimeMillis();
+        double fat = 1 + Math.min(0.12, recSec / 3600.0 * 0.03);           // on ralentit en fin de sortie
+        backEta = now + (long) (retMin * fat * 60000) + (rt == null && dHome > 0.5 ? 2 * 60000L : 0);
+        double margin = (target - backEta) / 60000.0;                       // minutes
+        maxDHome = Math.max(maxDHome, dHome);
+        backHome = rt != null || (maxDHome > 2 && dHome < maxDHome - 0.8);   // le retour est engagé
+        // vitesse à laquelle la marge fond quand on s'éloigne (mesurée sur les 5 dernières minutes)
+        if (recSec % 30 == 0) {
+            System.arraycopy(marginH, 0, marginH, 1, marginH.length - 1);
+            marginH[0] = margin; marginN = Math.min(marginH.length, marginN + 1);
+            if (marginN == marginH.length && !backHome) {
+                double rate = (marginH[marginH.length - 1] - margin) / 5.0;
+                if (rate > 1.1 && rate < 4) turnRate += (rate - turnRate) * 0.3;
+            }
+        }
+        backTurnMin = backHome ? Double.NaN : margin / turnRate;
+        String at = clock(target);
+        if (!backHome) {
+            double tm = backTurnMin;
+            if (tm <= 0.7 && recSec > 120 && once("back0")) {
+                Alert a = base("back0", "back", 0); a.critical = true;
+                a.kicker = "RETOUR À " + at; a.title = "FAIS DEMI-TOUR MAINTENANT";
+                a.d1 = "Retour estimé : " + hm((long) (retMin * fat * 60)) + " pour " + Math.round(road) + " km.";
+                a.d2 = "C'est le moment pour être rentré à " + at + ".";
+                push(a);
+            } else if (tm <= 5.5 && tm > 0.7 && once("back5")) {
+                Alert a = base("back5", "back", 1);
+                a.kicker = "RETOUR À " + at; a.title = "DEMI-TOUR DANS 5 MIN";
+                a.d1 = "Maison à " + Math.round(road) + " km, environ " + hm((long) (retMin * fat * 60)) + ".";
+                a.d2 = "Prépare ta boucle de retour.";
+                push(a);
+            } else if (tm <= 15.5 && tm > 5.5 && once("back15")) {
+                Alert a = base("back15", "back", 2);
+                a.kicker = "RETOUR À " + at; a.title = "DEMI-TOUR DANS 15 MIN";
+                a.d1 = "Maison à " + Math.round(road) + " km. Tourne vers " + clock(now + (long) (tm * 60000)) + ".";
+                a.d2 = "Commence à revenir vers la maison.";
+                push(a);
+            }
+        } else if (margin < -4 && recSec > 300 && cool("backlate", 15)) {
+            double needKmh = road / Math.max(0.05, (target - now) / 3600000.0);
+            Alert a = base("backlate", "back", 1);
+            a.kicker = "RETOUR À " + at; a.title = "EN RETARD DE " + Math.round(-margin) + " MIN";
+            a.d1 = "Arrivée estimée à " + clock(backEta) + (rt != null ? " (fin du parcours)." : ".");
+            a.d2 = needKmh < 40 && target > now ? "Pour tenir l'heure : " + Math.round(needKmh) + " km/h de moyenne jusqu'à la maison."
+                    : rt != null ? "Raccourcis le parcours si tu peux." : "Préviens que tu auras un peu de retard.";
+            push(a);
+        } else if (margin >= -4 && rt == null && dHome > 3 && once("backok")) {
+            Alert a = base("backok", "back", 4);
+            a.kicker = "RETOUR À " + at; a.title = margin >= 1 ? "À L'HEURE · " + Math.round(margin) + " MIN D'AVANCE" : "PILE À L'HEURE";
+            a.d1 = "Arrivée estimée à " + clock(backEta) + ".";
+            push(a);
+        }
     }
 
     // ------------------------------------------------------------------ énergie
@@ -661,6 +724,8 @@ public class Coach {
         else { b.metV = "Sec jusqu'à " + clock(dry); b.metX = "Pluie probable ensuite. "; limit = Math.min(limit, dry); }
         if (!Double.isNaN(t) && t < 3) b.metX += "Risque de verglas (" + Math.round(t) + " °C). ";
         if (bat >= 0) b.metX += "Batterie compteur " + bat + " %" + (bat < 30 ? " : charge-le si tu pars longtemps." : " : OK.");
+        long bb = Opts.backBy();
+        if (bb > now) { limit = Math.min(limit, bb); b.lumX = b.lumX + " Retour prévu à " + clock(bb) + "."; }
         // conseil
         String kind = loaded ? "Endurance" : fresh ? "Séance de qualité" : "Sortie libre";
         String dur = "";
@@ -724,6 +789,9 @@ public class Coach {
                 a = base("off", "nav", 0); a.critical = true; a.kicker = "PARCOURS"; a.title = "HORS PARCOURS";
                 a.d1 = "Tu es à 140 m du tracé."; a.d2 = "Fais demi-tour ou rejoins-le par le chemin le plus sûr.";
                 a.chip1 = "REJOINS ↙ SUD-OUEST"; push(a); break;
+            case "back":
+                a = base("back15", "back", 2); a.kicker = "RETOUR À 12:00"; a.title = "DEMI-TOUR DANS 15 MIN";
+                a.d1 = "Maison à 21 km. Tourne vers 11:02."; a.d2 = "Commence à revenir vers la maison."; push(a); break;
             case "record":
                 a = base("rec1200", "form", 4); a.kicker = "RECORD DE L'ANNÉE"; a.title = "RECORD 20 MIN · 312 W";
                 a.d1 = "Meilleure puissance sur 20 min cette année."; a.d2 = "Ancien record : 298 W (+14 W)."; push(a); break;

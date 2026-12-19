@@ -36,6 +36,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         keys = getSharedPreferences("keys", MODE_PRIVATE);
         cfg = getSharedPreferences("cfg", MODE_PRIVATE);
         Opts.p = cfg;
+        if (voice == null) voice = new Voice(this);
 
         // rapport de plantage : enregistré, puis affiché au lancement suivant
         final Thread.UncaughtExceptionHandler def = Thread.getDefaultUncaughtExceptionHandler();
@@ -98,6 +99,8 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
     private final Handler demoH = new Handler();
     private void startDemo() {
         sim = new Sim();
+        if (getIntent().getStringExtra("back") != null) { long q = 15 * 60000L; Opts.setBackBy((System.currentTimeMillis() + 80 * 60000L) / q * q); }
+        else Opts.setBackBy(0);
         int ff = getIntent().getIntExtra("ff", 0), lapAt = getIntent().getIntExtra("lap", -1);
         int rt = getIntent().getIntExtra("route", -1);
         if (rt >= 0) { route = Route.demo(ff, rt); if (map != null) map.setRoute(route); }
@@ -127,6 +130,8 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         if (md == 14) dash.demoAlertMenu();
         if (md == 21) dash.demoSub(0);
         if (md == 22) dash.demoSub(1);
+        if (md == 23) { dash.goHome(); dash.demoBack(); }
+        if (md == 24) dash.demoSubAt(1, 7);
         if (md == 16) { strava.demo(); dash.goHome(); dash.openStrava(); }
         if (md == 17) { dash.goHome(); dash.demoInfo(); }
         if (md == 20) { wind.demo(); sim.state = "idle"; dash.onSample(sim.step()); dash.goHome(); dash.openMeteo(); }
@@ -326,7 +331,12 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         java.io.File f = name == null ? null : new java.io.File(new java.io.File(android.os.Environment.getExternalStorageDirectory(), "NCT"), new java.io.File(name).getName());
         strava.upload(f, () -> dash.invalidate());
     }
+    private static Voice voice;
+    @Override public void say(String text, boolean urgent) { if (voice != null) voice.say(text, urgent); }
+    @Override public String voiceStatus() { return voice == null ? "voix indisponible" : voice.statusTxt(); }
+
     @Override public void afterRide(String name) {
+        Opts.setBackBy(0);
         strava.upStatus = "";
         if (name != null && strava.canUpload() && uploadAuto()) stravaSend(name);
     }
@@ -421,7 +431,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
     }
     @Override public boolean blockSleep() { return cfg.getBoolean("blockSleep", true); }
     @Override public void setBlockSleep(boolean on) { cfg.edit().putBoolean("blockSleep", on).apply(); }
-    @Override public void discardRide() { if (map != null) map.clearTrack(); if (sim == null) ride.discard(); }
+    @Override public void discardRide() { Opts.setBackBy(0); if (map != null) map.clearTrack(); if (sim == null) ride.discard(); }
     @Override public void lap() { ride.lap(); }
     @Override public String finishRide() {
         if (map != null) map.clearTrack();

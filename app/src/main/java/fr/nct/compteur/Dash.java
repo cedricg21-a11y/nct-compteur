@@ -84,6 +84,8 @@ public class Dash extends View {
         void stravaSetup();
         void stravaAuthorize();
         void stravaDisconnect();
+        void say(String text, boolean urgent);
+        String voiceStatus();
     }
 
     // ---------------------------------------------------------------- menus
@@ -95,17 +97,17 @@ public class Dash extends View {
     static final String[] MENU = {"CAPTEURS", "PROFIL", "PARCOURS", "SORTIE", "ALERTES", "ÉCRAN ET SONS", "PLUS…"};
     static final String[][] SUB = {
             {"PAUSE AUTOMATIQUE", "SEUIL DE PAUSE", "DÉLAI AVANT PAUSE", "DÉPART AUTOMATIQUE", "TOUR AUTOMATIQUE",
-                    "PUISSANCE AFFICHÉE", "MOYENNE PUISSANCE", "MOYENNE CADENCE", "ENVOI SUR STRAVA"},
-            {"LUMINOSITÉ", "THÈME", "STYLE DE CARTE", "PAGE AU DÉPART", "GRIMPÉE AUTOMATIQUE", "CARTE AUX VIRAGES", "DÉFILEMENT DES PAGES", "ALERTES RADAR"},
+                    "PUISSANCE AFFICHÉE", "MOYENNE PUISSANCE", "MOYENNE CADENCE", "HEURE DE RETOUR", "ENVOI SUR STRAVA"},
+            {"LUMINOSITÉ", "THÈME", "STYLE DE CARTE", "PAGE AU DÉPART", "GRIMPÉE AUTOMATIQUE", "CARTE AUX VIRAGES", "DÉFILEMENT DES PAGES", "VOIX", "ALERTES RADAR"},
             {"WI-FI", "BLUETOOTH", "PARAMÈTRES ANDROID"},
             {"SÉCURITÉ", "ÉNERGIE", "MANGER / BOIRE", "VENT", "PARCOURS", "MATÉRIEL", "FORME ET RECORDS", "BRIEFING AU DÉPART", "SON DES ALERTES", "PORTIONS"},
             {"WI-FI", "BLUETOOTH", "PARAMÈTRES ANDROID", "BOUTONS", "QUITTER"}};
     static final String[] SUBT = {"SORTIE", "ÉCRAN ET SONS", "CONNEXIONS", "ALERTES", "PLUS"};
     static final String[] SUBD0 = {"le chrono s'arrête quand tu t'arrêtes", "vitesse sous laquelle le chrono se met en pause", "temps sous le seuil avant la pause",
             "le chrono démarre dès que tu roules", "un tour est marqué tout seul", "lissage des watts en gros chiffres",
-            "compter ou non la roue libre (0 W)", "compter ou non les arrêts de pédalage", "envoi du .fit en fin de sortie"};
+            "compter ou non la roue libre (0 W)", "compter ou non les arrêts de pédalage", "le compteur te dit quand faire demi-tour", "envoi du .fit en fin de sortie"};
     static final String[] SUBD1 = {"luminosité de l'écran", "sombre ou clair", "NCT ou standard (comparaison)", "page affichée en lançant la sortie",
-            "passe sur GRIMPÉE en montée, puis revient", "passe sur CARTE avant un virage du parcours", "les pages défilent toutes seules", "bip quand un véhicule arrive"};
+            "passe sur GRIMPÉE en montée, puis revient", "passe sur CARTE avant un virage du parcours", "les pages défilent toutes seules", "VOICE", "bip quand un véhicule arrive"};
     static final String[] SUBD4 = {"réglages Wi-Fi d'Android", "réglages Bluetooth d'Android",
             "tous les réglages Android", "réapprendre les 4 boutons", "fermer NCT Compteur"};
     static final String[] SUBD3 = {"nuit, pluie, verglas, capteur perdu", "réservoir bas, départ trop rapide, dérive FC",
@@ -176,6 +178,8 @@ public class Dash extends View {
         lapFlashS = (auto ? "AUTO  ·  " : "") + ms(p.t) + "  ·  " + Math.round(p.ap()) + " W  ·  " + f1(p.spd()) + " km/h";
         lapFlashT = now();
         lapFar = false;
+        if (Opts.voice() >= 2) host.say("Tour " + (p.n + 1) + ". " + (p.t / 60) + " min " + (p.t % 60) + ". "
+                + Math.round(p.ap()) + " W. " + Math.round(p.spd()) + " km/h.", false);
     }
 
     // ---- automatismes pendant la sortie : tour auto, page GRIMPÉE, carte aux virages, défilement
@@ -258,6 +262,7 @@ public class Dash extends View {
                 case 5: Opts.next("smoothI", 1, Opts.SMOOTH.length); break;
                 case 6: Opts.flip("zeroP", true); break;
                 case 7: Opts.flip("zeroCad", false); break;
+                case 8: openBack(M_SUB); break;
                 default: { StravaSync st = host.strava(); if (!st.canUpload()) host.stravaSetup(); else host.setUploadAuto(!host.uploadAuto()); }
             }
         } else if (id == 3) {
@@ -277,6 +282,9 @@ public class Dash extends View {
             } else if (i == 4) { Opts.flip("autoClimb", true);
             } else if (i == 5) { Opts.flip("autoMapTurn", false);
             } else if (i == 6) { Opts.next("scrollI", 0, Opts.SCROLL.length);
+            } else if (i == 7) {
+                int v = Opts.next("voiceI", 2, Opts.VOICE.length);
+                if (v > 0) host.say(v == 1 ? "Je lirai les alertes." : "Je lirai les alertes, les virages et les tours.", true);
             } else { host.setRadarSound(!host.radarSound()); if (host.radarSound()) host.radarBeep(); }
         } else {
             if (i == 0) host.openSettings(android.provider.Settings.ACTION_WIFI_SETTINGS);
@@ -298,6 +306,7 @@ public class Dash extends View {
                 case 5: return Opts.smooth() == 1 ? "INSTANTANÉE" : "MOYENNE " + Opts.smooth() + " S";
                 case 6: return Opts.zeroPower() ? "AVEC ZÉROS" : "SANS ZÉROS";
                 case 7: return Opts.zeroCad() ? "AVEC ZÉROS" : "SANS ZÉROS";
+                case 8: return Opts.backBy() > 0 ? Coach.clock(Opts.backBy()) : "NON";
                 default: { StravaSync st = host.strava(); return !st.connected() ? "NON CONNECTÉ" : !st.canUpload() ? "À AUTORISER" : host.uploadAuto() ? "AUTO" : "MANUEL"; }
             }
         }
@@ -314,6 +323,7 @@ public class Dash extends View {
             if (i == 4) return Opts.autoClimb() ? "OUI" : "NON";
             if (i == 5) return Opts.autoMapTurn() ? "OUI" : "NON";
             if (i == 6) return Opts.autoScroll() == 0 ? "NON" : "TOUTES LES " + Opts.autoScroll() + " S";
+            if (i == 7) return Opts.VOICE[Opts.voice()];
             return host.radarSound() ? "SON ACTIVÉ" : "SON COUPÉ";
         }
         return "›";
@@ -461,6 +471,8 @@ public class Dash extends View {
         s = x; state = x.state;
         if (!state.equals(was) && !quiet) {
             if (state.equals("rec")) toast(was.equals("pause") || was.equals("auto") ? "REPRISE" : "C'EST PARTI !", CYAN);
+            if (state.equals("rec") && was.equals("idle") && Opts.voice() >= 2)
+                host.say("C'est parti." + (Opts.backBy() > 0 ? " Retour prévu à " + Coach.clock(Opts.backBy()) + "." : ""), false);
             else if (state.equals("auto")) toast("PAUSE AUTO", AMBER);
             if (state.equals("auto")) autoSince = now();
             if (was.equals("auto") && state.equals("rec") && pauseMenu) pauseMenu = false; // reparti : on referme
@@ -475,7 +487,9 @@ public class Dash extends View {
             coach.tick(x, m, state, host.wind(), host.forecast(), host.sensorBat(), host.route());
             turnBeep();
             Coach.Alert na = coach.current();
-            if (coach.takeNewShown() && na != null && coach.wantsSound(na)) host.alertBeep(na.critical || na.ask);
+            boolean fresh = coach.takeNewShown() && na != null;
+            if (fresh && coach.wantsSound(na)) host.alertBeep(na.critical || na.ask);
+            if (fresh && Opts.voice() >= 1) host.say(na.title + ". " + (na.d1 == null ? "" : na.d1), na.critical);
         }
         m.push(x.p, x.hr, x.cad, x.spd, x.alt, x.dist, state.equals("rec"));
         double p3 = m.p3();
@@ -531,6 +545,7 @@ public class Dash extends View {
         if (mode == M_STRAVA) { stravaButton(b); invalidate(); return; }
         if (mode == M_RINFO) { infoButton(b); invalidate(); return; }
         if (mode == M_METEO) { if (b.equals("lap") || b.equals("startstop")) mode = M_HOME; invalidate(); return; }
+        if (mode == M_BACK) { backButton(b); invalidate(); return; }
         Coach.Alert al = coach.current();
         if (al != null && (al.ask || al.critical) && mode == M_DASH && !pauseMenu && (b.equals("startstop") || b.equals("lap"))) {
             coach.answer(b.equals("startstop") && (al.ask || al.critical)); invalidate(); return;
@@ -714,6 +729,7 @@ public class Dash extends View {
             if (mode == M_STRAVA) { stravaTap(x, y); invalidate(); return true; }
             if (mode == M_RINFO) { infoTap(x, y); invalidate(); return true; }
             if (mode == M_METEO) { if (y > H - FOOT || y < 56) mode = M_HOME; invalidate(); return true; }
+            if (mode == M_BACK) { backTap(x, y); invalidate(); return true; }
             Coach.Alert al = coach.current();
             if (al != null && mode == M_DASH && !pauseMenu && y >= 52 && y <= alertB) {
                 if (al.ask) { if (y >= alertBtnT) coach.answer(x >= 240); }
@@ -788,6 +804,32 @@ public class Dash extends View {
         text(c, l, 34, y + 31, bc6, 16, paused ? AMBER : MUTE, Paint.Align.LEFT, .06f);
         text(c, hms(s.elapsed), 18, y + 80, bc7, 54, TXT, Paint.Align.LEFT, -.01f);
         Route rt = navRoute();
+        long bb = Opts.backBy();
+        if (bb > 0 && coach.backEta > 0 && !state.equals("idle")) {
+            double mg = (bb - coach.backEta) / 60000.0;
+            String lb, val; int col;
+            if (!coach.backHome && !Double.isNaN(coach.backTurnMin)) {
+                double tm = coach.backTurnMin;
+                lb = "DEMI-TOUR · RETOUR " + Coach.clock(bb);
+                val = tm <= 0.7 ? "MAINTENANT" : Coach.hm((long) (tm * 60)).replace(" min", "");
+                col = tm <= 5 ? ORANGE : tm <= 15 ? AMBER : CYAN;
+                if (tm > 0.7) {
+                    String u = tm < 60 ? " min" : "";
+                    pt.setTypeface(bc6); pt.setTextSize(26); float uw = pt.measureText(u);
+                    lab(c, lb, 462, y + 31, Paint.Align.RIGHT);
+                    text(c, u, 462, y + 80, bc6, 26, col, Paint.Align.RIGHT, 0);
+                    text(c, val, 462 - uw, y + 80, bc7, 54, col, Paint.Align.RIGHT, -.01f);
+                    return;
+                }
+            } else {
+                lb = "ARRIVÉE " + Coach.clock(coach.backEta) + " · RETOUR " + Coach.clock(bb);
+                val = (mg >= 0 ? "+" : "−") + Math.round(Math.abs(mg)) + " min";
+                col = mg >= 0 ? k(0xFF35D07F) : mg > -5 ? AMBER : ORANGE;
+            }
+            lab(c, lb, 462, y + 31, Paint.Align.RIGHT);
+            text(c, val, 462, y + 80, bc7, fit(val, bc7, 54, 250, 30), col, Paint.Align.RIGHT, -.01f);
+            return;
+        }
         lab(c, rt != null ? "RESTE · ARRIVÉE " + Coach.clock(eta(rt)) : "DISTANCE", 462, y + 31, Paint.Align.RIGHT);
         String d = String.format(Locale.US, "%.1f", (rt != null ? rt.remaining() : m.dist) / 1000);
         pt.setTypeface(bc6); pt.setTextSize(26); pt.setLetterSpacing(0);
@@ -1736,6 +1778,7 @@ public class Dash extends View {
             case 1: if (!simpleTiles()) rideFree(); else openRoutes(M_HOME); break;
             case 2: if (!simpleTiles()) openRoutes(M_HOME); else { backMode = M_HOME; sensFromHome = true; openMode(M_SENS); } break;
             case 3: mode = M_HIST; histSel = 0; rides = host.rides(); break;
+            case 5: openBack(M_HOME); break;
             default: openMenu();
         }
         invalidate();
@@ -1744,19 +1787,20 @@ public class Dash extends View {
     private boolean simpleTiles() { return sugs.isEmpty() || !state.equals("idle"); }
 
     private void homeButton(String b) {
-        if (b.equals("lap")) homeSel = (homeSel + 1) % 5;
-        else if (b.equals("next")) { if (homeSel == 0 && sugs.size() > 1) sugIdx = (sugIdx + 1) % sugs.size(); else if (homeSel > 0) homeSel = homeSel % 4 + 1; }
-        else if (b.equals("prev")) { if (homeSel == 0 && sugs.size() > 1) sugIdx = (sugIdx + sugs.size() - 1) % sugs.size(); else if (homeSel > 0) homeSel = (homeSel + 2) % 4 + 1; }
+        if (b.equals("lap")) homeSel = homeSel == 0 ? 5 : homeSel == 5 ? 1 : (homeSel + 1) % 5;
+        else if (b.equals("next")) { if (homeSel == 0 && sugs.size() > 1) sugIdx = (sugIdx + 1) % sugs.size(); else if (homeSel > 0 && homeSel < 5) homeSel = homeSel % 4 + 1; }
+        else if (b.equals("prev")) { if (homeSel == 0 && sugs.size() > 1) sugIdx = (sugIdx + sugs.size() - 1) % sugs.size(); else if (homeSel > 0 && homeSel < 5) homeSel = (homeSel + 2) % 4 + 1; }
         else if (b.equals("startstop")) homeOk(homeSel);
         invalidate();
     }
 
     private float hCardT, hCardB, hNavY, hGoT, hTilesT, hTileH;
+    static final float HGO_R = 334;
 
     private void homeTap(float x, float y) {
         if (y < 56) return;
         if (y >= 64 && y <= 222) { openMeteo(); return; }
-        if (y >= hGoT && y <= hCardB - 12) { homeSel = 0; homeOk(0); return; }
+        if (y >= hGoT && y <= hCardB - 12) { if (x > HGO_R + 4) { homeSel = 5; homeOk(5); } else { homeSel = 0; homeOk(0); } return; }
         if (sugs.size() > 1 && y >= hNavY && y <= hNavY + 56) {
             if (x < 90) { sugIdx = (sugIdx + sugs.size() - 1) % sugs.size(); homeSel = 0; invalidate(); return; }
             if (x > 390) { sugIdx = (sugIdx + 1) % sugs.size(); homeSel = 0; invalidate(); return; }
@@ -1882,6 +1926,7 @@ public class Dash extends View {
         hGoT = b - 12 - 76;
         hNavY = hGoT - 8 - 56;
         boolean riding = !state.equals("idle");
+        long bb0 = Opts.backBy();
         String goTxt, goSub1, goSub2;
         if (riding) {
             text(c, "SORTIE EN COURS", 28, t + 30, b7, 13, MUTE, Paint.Align.LEFT, .14f);
@@ -1904,8 +1949,9 @@ public class Dash extends View {
             if (g.rev) { pt.setTypeface(bc8); pt.setTextSize(nsz); float x2 = 28 + pt.measureText(nm) + 10; text(c, "À L'ENVERS", x2, t + 70, bc7, 18, MUTE, Paint.Align.LEFT, .04f); }
             String d1 = String.format(Locale.FRANCE, "%.1f km · D+ %d m · départ à %s", g.dist / 1000, Math.round(g.gain), g.startKm < 1 ? Math.max(100, Math.round(g.startKm * 10) * 100) + " m" : String.format(Locale.FRANCE, "%.1f km", g.startKm));
             text(c, d1, 28, t + 96, b6, fit(d1, b6, 15, nw, 12), k(0xFFB5C2CF), Paint.Align.LEFT, 0);
-            String d2 = (windy ? Route.windWords(g.h1, g.h2) + " · " : "") + "rentrée " + Coach.clock(g.eta) + (g.night ? " ⚠ après la nuit" : "");
-            text(c, d2, 28, t + 118, b6, fit(d2, b6, 15, 420, 12), g.night ? ORANGE : k(0xFFB5C2CF), Paint.Align.LEFT, 0);
+            boolean late = bb0 > 0 && g.eta > bb0;
+            String d2 = (windy ? Route.windWords(g.h1, g.h2) + " · " : "") + "rentrée " + Coach.clock(g.eta) + (late ? " ⚠ après " + Coach.clock(bb0) : g.night ? " ⚠ après la nuit" : "");
+            text(c, d2, 28, t + 118, b6, fit(d2, b6, 15, 420, 12), g.night || late ? ORANGE : k(0xFFB5C2CF), Paint.Align.LEFT, 0);
             float st = t + 128, sb = hNavY - 6;
             if (sb - st > 30) sugShape(c, g.la, g.lo, g.rev, 60, st, 420, sb);
             if (sugs.size() > 1) {
@@ -1928,10 +1974,17 @@ public class Dash extends View {
             goTxt = "ROULER"; goSub1 = "SORTIE LIBRE"; goSub2 = "START";
         }
         // bouton principal
-        pf.setColor(ACT); rf.set(24, hGoT, 456, hGoT + 76); c.drawRoundRect(rf, 8, 8, pf);
+        pf.setColor(ACT); rf.set(24, hGoT, HGO_R, hGoT + 76); c.drawRoundRect(rf, 8, 8, pf);
         text(c, goTxt, 44, hGoT + 56, bc8, 46, ACT_INK, Paint.Align.LEFT, .02f);
-        text(c, goSub1, 438, hGoT + 34, b7, 13, alpha(ACT_INK, 160), Paint.Align.RIGHT, .1f);
-        text(c, goSub2, 438, hGoT + 54, b7, 13, alpha(ACT_INK, 160), Paint.Align.RIGHT, .1f);
+        text(c, goSub1, HGO_R - 18, hGoT + 34, b7, 13, alpha(ACT_INK, 160), Paint.Align.RIGHT, .1f);
+        text(c, goSub2, HGO_R - 18, hGoT + 54, b7, 13, alpha(ACT_INK, 160), Paint.Align.RIGHT, .1f);
+        // pastille « rentrer à »
+        long bb = Opts.backBy();
+        pf.setColor(TILE); rf.set(HGO_R + 8, hGoT, 456, hGoT + 76); c.drawRoundRect(rf, 8, 8, pf);
+        ps.setColor(homeSel == 5 ? ACT : bb > 0 ? CYAN : LINE); ps.setStrokeWidth(homeSel == 5 ? 3 : 1.5f); c.drawRoundRect(rf, 8, 8, ps);
+        float bcx = (HGO_R + 8 + 456) / 2f;
+        text(c, "RENTRER À", bcx, hGoT + 26, b7, 11, MUTE, Paint.Align.CENTER, .12f);
+        text(c, bb > 0 ? Coach.clock(bb) : "—", bcx, hGoT + 62, bc8, bb > 0 ? 32 : 30, bb > 0 ? CYAN : DIM, Paint.Align.CENTER, 0);
 
         // ---- tuiles
         hTilesT = b + 8;
@@ -1982,6 +2035,7 @@ public class Dash extends View {
         if (mode == M_STRAVA) { drawStrava(c); return; }
         if (mode == M_RINFO) { drawInfo(c); return; }
         if (mode == M_METEO) { drawMeteo(c); return; }
+        if (mode == M_BACK) { drawBack(c); return; }
         if (mode == M_HIST) { drawHistory(c, n); return; }
         if (mode == M_MENU) {
             panelHeader(c, "RÉGLAGES", "OUVRIR  ›");
@@ -1997,6 +2051,7 @@ public class Dash extends View {
                 int vis = visRows(), st0 = Math.max(0, Math.min(sel - vis + 1, SUB[subId].length - vis));
                 if (i < st0 || i >= st0 + vis) continue;
                 String[] dd = subId == 3 ? SUBD3 : subId == 1 ? SUBD1 : subId == 4 ? SUBD4 : subId == 0 ? SUBD0 : null;
+            if (dd == SUBD1) { dd = dd.clone(); dd[7] = "le compteur parle · " + host.voiceStatus(); }
                 boolean no = off || ch.equals("NON") || ch.equals("AUCUN") || ch.equals("NON CONNECTÉ");
                 int cc = ch.equals("›") ? DIM : no ? MUTE : ch.equals("CRITIQUES") || ch.equals("À AUTORISER") ? AMBER : CYAN;
                 if (dd != null) rowD(c, i - st0, i == sel, SUB[subId][i], dd[i], ch, cc);
@@ -2386,6 +2441,8 @@ public class Dash extends View {
     public void demoRavito() { coach.demoSummary(); ravito = true; invalidate(); }
     public void demoAlertMenu() { mode = M_SUB; subId = 3; sel = 2; invalidate(); }
     public void demoSub(int id) { mode = M_SUB; subId = id; sel = 1; invalidate(); }
+    public void demoBack() { openBack(M_HOME); }
+    public void demoSubAt(int id, int i) { mode = M_SUB; subId = id; sel = i; invalidate(); }
 
     // ================================================================= parcours (navigation)
 
@@ -2411,13 +2468,26 @@ public class Dash extends View {
 
     private Route.Turn lastBeepTurn;
 
+    private Route.Turn sayTurnFar, sayTurnNear;
     private void turnBeep() {
         Route rt = navRoute();
-        if (rt == null || !rt.started || rt.offRoute || !state.equals("rec") || coach.sound() == 0 || !coach.on("nav")) return;
+        if (rt == null || !rt.started || rt.offRoute || !state.equals("rec") || !coach.on("nav")) return;
         Route.Turn t = rt.nextTurn();
         if (t == null) return;
         double d = t.d - rt.along;
+        if (Opts.voice() >= 2) {
+            if (d < 330 && d > 180 && t != sayTurnFar) { sayTurnFar = t; host.say("Dans " + (d > 260 ? 300 : 200) + " mètres, " + turnWords(t.angle) + ".", false); }
+            else if (d < 70 && d > 10 && t != sayTurnNear) { sayTurnNear = t; host.say(turnWords(t.angle).substring(0, 1).toUpperCase(Locale.FRANCE) + turnWords(t.angle).substring(1) + ".", true); }
+            return;
+        }
+        if (coach.sound() == 0) return;
         if (d < 170 && d > 40 && t != lastBeepTurn) { lastBeepTurn = t; host.alertBeep(false); }
+    }
+
+    static String turnWords(double a) {
+        String side = a > 0 ? "à droite" : "à gauche";
+        double x = Math.abs(a);
+        return x < 45 ? "légèrement " + side : x < 125 ? "tourne " + side : "virage en épingle " + side;
     }
 
     /** flèche de direction : angle 0 = tout droit, > 0 à droite ; straight = flèche simple orientée */
@@ -2931,6 +3001,82 @@ public class Dash extends View {
 
     // ================================================================= page météo
     static final int M_METEO = 11;
+    static final int M_BACK = 12;
+    private long backPick; private int backFrom = M_HOME;
+
+    /** écran « RENTRER À » : heure de retour réglée par quarts d'heure */
+    public void openBack(int from) {
+        backFrom = from;
+        long now = now(), q = 15 * 60000L;
+        backPick = Opts.backBy() > now ? Opts.backBy() : ((now + 2 * 3600000L) / q + 1) * q;
+        mode = M_BACK; invalidate();
+    }
+
+    private void backStep(int d) {
+        long q = 15 * 60000L, min = ((now() + 30 * 60000L) / q + 1) * q, max = now() + 12 * 3600000L;
+        backPick = Math.max(min, Math.min(max, backPick + d * q));
+    }
+
+    private void backDone(boolean on) {
+        Opts.setBackBy(on ? backPick : 0);
+        coach.backEta = 0;
+        if (on && Opts.voice() >= 1) host.say("Retour prévu à " + Coach.clock(backPick) + ".", true);
+        toast(on ? "RETOUR À " + Coach.clock(backPick) : "SANS HEURE DE RETOUR", on ? CYAN : MUTE);
+        mode = backFrom;
+    }
+
+    private void backButton(String b) {
+        if (b.equals("next")) backStep(1);
+        else if (b.equals("prev")) backStep(-1);
+        else if (b.equals("startstop")) backDone(true);
+        else if (b.equals("lap")) backDone(false);
+    }
+
+    private void backTap(float x, float y) {
+        if (y > H - FOOT) { backDone(x >= 240); return; }
+        if (y < 56) { mode = backFrom; return; }
+        if (y >= bkBtnT && y <= bkBtnT + 120) backStep(x < 240 ? -1 : 1);
+        else if (y >= bkQuickT && y <= bkQuickT + 76) {
+            int i = (int) Math.min(3, Math.max(0, (x - 12) / 116));
+            long q = 15 * 60000L; backPick = ((now() + (i + 1) * 3600000L) / q + 1) * q;
+        }
+    }
+
+    private float bkBtnT, bkQuickT;
+
+    private void drawBack(Canvas c) {
+        panelHeader(c, "RENTRER À", "‹  SANS HEURE", "VALIDER  ›");
+        long now = now(), left = (backPick - now) / 60000;
+        text(c, "JE DOIS ÊTRE RENTRÉ À", 240, 118, b7, 14, MUTE, Paint.Align.CENTER, .16f);
+        text(c, Coach.clock(backPick), 240, 236, bc8, 128, TXT, Paint.Align.CENTER, -.01f);
+        text(c, "dans " + Coach.hm(left * 60), 240, 274, b6, 18, k(0xFFB5C2CF), Paint.Align.CENTER, 0);
+        // − / +
+        bkBtnT = 300;
+        for (int side = 0; side < 2; side++) {
+            float l = side == 0 ? 12 : 244;
+            pf.setColor(TILE); rf.set(l, bkBtnT, l + 224, bkBtnT + 120); c.drawRoundRect(rf, 8, 8, pf);
+            ps.setColor(LINE); ps.setStrokeWidth(1.5f); c.drawRoundRect(rf, 8, 8, ps);
+            text(c, side == 0 ? "−" : "+", l + 112, bkBtnT + 78, bc8, 76, TXT, Paint.Align.CENTER, 0);
+            text(c, "15 MIN", l + 112, bkBtnT + 106, b7, 12, MUTE, Paint.Align.CENTER, .14f);
+        }
+        // raccourcis
+        bkQuickT = bkBtnT + 136;
+        text(c, "OU DANS…", 16, bkQuickT - 10, b7, 12, MUTE, Paint.Align.LEFT, .16f);
+        bkQuickT += 6;
+        String[] qs = {"1 H", "2 H", "3 H", "4 H"};
+        for (int i = 0; i < 4; i++) {
+            float l = 12 + i * 116;
+            pf.setColor(TILE); rf.set(l, bkQuickT, l + 108, bkQuickT + 76); c.drawRoundRect(rf, 8, 8, pf);
+            text(c, qs[i], l + 54, bkQuickT + 50, bc8, 34, TXT, Paint.Align.CENTER, 0);
+        }
+        // ce que ça laisse
+        float y = bkQuickT + 76 + 44;
+        double[] me = myPos();
+        long set = Coach.sunset(me[0], me[1], now);
+        String l1 = "Tu peux rouler ≈ " + Coach.hm(Math.max(0, left - 5) * 60) + " : je te dirai quand faire demi-tour";
+        for (String ln : wrap(l1 + ", avec le vent et ta fatigue.", b6, 16, 448)) { text(c, ln, 16, y, b6, 16, k(0xFFB5C2CF), Paint.Align.LEFT, 0); y += 22; }
+        if (set > now && backPick > set) text(c, "⚠ Après le coucher du soleil (" + Coach.clock(set) + ") : prends tes lumières.", 16, y + 6, b6, 16, ORANGE, Paint.Align.LEFT, 0);
+    }
     public void openMeteo() { mode = M_METEO; invalidate(); }
 
     private void drawMeteo(Canvas c) {

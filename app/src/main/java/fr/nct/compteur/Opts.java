@@ -44,5 +44,18 @@ public final class Opts {
     /** défilement automatique des pages, en secondes (0 = non) */
     static int autoScroll() { return SCROLL[Math.min(SCROLL.length - 1, gi("scrollI", 0))]; }
 
+    // ---- voix
+    static final String[] VOICE = {"NON", "ALERTES", "TOUT"};
+    /** 0 muette, 1 lit les alertes, 2 alertes + virages + tours + départ */
+    static int voice() { return gi("voiceI", 2); }
+
+    // ---- heure de retour (pour une sortie, effacée après)
+    /** heure à laquelle il faut être rentré (ms), 0 = pas d'heure */
+    static long backBy() {
+        long v = p == null ? 0 : p.getLong("backBy", 0);
+        return v > 0 && System.currentTimeMillis() > v + 3 * 3600000L ? 0 : v;
+    }
+    static void setBackBy(long v) { if (p != null) p.edit().putLong("backBy", v).apply(); }
+
     static String apSpeedTxt() { float v = apSpeed(); return (v == (int) v ? String.valueOf((int) v) : String.valueOf(v)) + " KM/H"; }
 }

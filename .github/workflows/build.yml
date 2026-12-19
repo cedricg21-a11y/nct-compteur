@@ -127,6 +127,12 @@ jobs:
             adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 --ei ff 0 --ei mode 20 ; sleep 5 ; adb exec-out screencap -p > shots/U5-meteo.png
             adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 --ei ff 300 --ei mode 21 ; sleep 3 ; adb exec-out screencap -p > shots/O1-sortie.png
             adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 --ei ff 300 --ei mode 22 ; sleep 3 ; adb exec-out screencap -p > shots/O2-ecran.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 --ei ff 300 --ei mode 24 ; sleep 3 ; adb exec-out screencap -p > shots/O3-voix.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 --ei ff 300 --ei mode 23 ; sleep 3 ; adb exec-out screencap -p > shots/R1-rentrer.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 --ei ff 300 --ei mode 18 -e back 1 ; sleep 4 ; adb exec-out screencap -p > shots/R2-accueil-retour.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 --ei ff 1500 --ei page 0 -e back 1 ; sleep 5 ; adb exec-out screencap -p > shots/R3-live-retour.png
+            adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 --ei ff 1500 --ei page 0 -e back 1 -e alert back ; sleep 3 ; adb exec-out screencap -p > shots/R4-alerte-retour.png
+            adb logcat -d | grep -iE "TextToSpeech|tts|pico" | tail -20 > shots/tts.txt || true
             adb shell input keyevent 4 ; sleep 1
             adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity ; sleep 6 ; adb exec-out screencap -p > shots/8-premier-lancement.png
             adb logcat -d -s AndroidRuntime:E NCT-RIDE:* NCT-BLE:* NCT-MAP:* > shots/logcat.txt || true
