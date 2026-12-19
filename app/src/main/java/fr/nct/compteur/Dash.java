@@ -86,6 +86,7 @@ public class Dash extends View {
         void stravaDisconnect();
         void say(String text, boolean urgent);
         String voiceStatus();
+        void voiceRetry();
     }
 
     // ---------------------------------------------------------------- menus
@@ -283,6 +284,7 @@ public class Dash extends View {
             } else if (i == 5) { Opts.flip("autoMapTurn", false);
             } else if (i == 6) { Opts.next("scrollI", 0, Opts.SCROLL.length);
             } else if (i == 7) {
+                host.voiceRetry();
                 int v = Opts.next("voiceI", 2, Opts.VOICE.length);
                 if (v > 0) host.say(v == 1 ? "Je lirai les alertes." : "Je lirai les alertes, les virages et les tours.", true);
             } else { host.setRadarSound(!host.radarSound()); if (host.radarSound()) host.radarBeep(); }

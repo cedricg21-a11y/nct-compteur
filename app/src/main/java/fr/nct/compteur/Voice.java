@@ -39,7 +39,7 @@ public class Voice {
     }
 
     public String statusTxt() {
-        return status == 1 ? "voix française prête" : status == 0 ? "préparation de la voix…" : status == -2 ? "aucune voix française installée" : "aucun moteur de synthèse vocale";
+        return status == 1 ? "voix française prête" : status == 0 ? "préparation de la voix…" : status == -2 ? "pas de français : installe le français dans eSpeak" : "aucune voix : installe eSpeak (F-Droid)";
     }
 
     /** urgent = coupe ce qui est en train d'être dit */
