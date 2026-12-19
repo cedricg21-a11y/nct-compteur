@@ -2442,6 +2442,7 @@ public class Dash extends View {
     public void demoAlertMenu() { mode = M_SUB; subId = 3; sel = 2; invalidate(); }
     public void demoSub(int id) { mode = M_SUB; subId = id; sel = 1; invalidate(); }
     public void demoBack() { openBack(M_HOME); }
+    public void demoBackRide() { coach.backEta = now() + 40 * 60000L; coach.backHome = false; coach.backTurnMin = 24; invalidate(); }
     public void demoSubAt(int id, int i) { mode = M_SUB; subId = id; sel = i; invalidate(); }
 
     // ================================================================= parcours (navigation)
@@ -3035,7 +3036,7 @@ public class Dash extends View {
     private void backTap(float x, float y) {
         if (y > H - FOOT) { backDone(x >= 240); return; }
         if (y < 56) { mode = backFrom; return; }
-        if (y >= bkBtnT && y <= bkBtnT + 120) backStep(x < 240 ? -1 : 1);
+        if (y >= bkBtnT && y <= bkBtnT + 104) backStep(x < 240 ? -1 : 1);
         else if (y >= bkQuickT && y <= bkQuickT + 76) {
             int i = (int) Math.min(3, Math.max(0, (x - 12) / 116));
             long q = 15 * 60000L; backPick = ((now() + (i + 1) * 3600000L) / q + 1) * q;
@@ -3054,13 +3055,12 @@ public class Dash extends View {
         bkBtnT = 300;
         for (int side = 0; side < 2; side++) {
             float l = side == 0 ? 12 : 244;
-            pf.setColor(TILE); rf.set(l, bkBtnT, l + 224, bkBtnT + 120); c.drawRoundRect(rf, 8, 8, pf);
+            pf.setColor(TILE); rf.set(l, bkBtnT, l + 224, bkBtnT + 104); c.drawRoundRect(rf, 8, 8, pf);
             ps.setColor(LINE); ps.setStrokeWidth(1.5f); c.drawRoundRect(rf, 8, 8, ps);
-            text(c, side == 0 ? "−" : "+", l + 112, bkBtnT + 78, bc8, 76, TXT, Paint.Align.CENTER, 0);
-            text(c, "15 MIN", l + 112, bkBtnT + 106, b7, 12, MUTE, Paint.Align.CENTER, .14f);
+            text(c, (side == 0 ? "−" : "+") + " 15 MIN", l + 112, bkBtnT + 66, bc8, 38, TXT, Paint.Align.CENTER, 0);
         }
         // raccourcis
-        bkQuickT = bkBtnT + 136;
+        bkQuickT = bkBtnT + 104 + 38;
         text(c, "OU DANS…", 16, bkQuickT - 10, b7, 12, MUTE, Paint.Align.LEFT, .16f);
         bkQuickT += 6;
         String[] qs = {"1 H", "2 H", "3 H", "4 H"};

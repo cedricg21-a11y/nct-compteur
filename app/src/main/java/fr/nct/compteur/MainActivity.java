@@ -148,6 +148,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
             } catch (Exception e) { android.util.Log.e("NCT-ROUTE", "démo", e); }
             dash.goHome(); dash.demoRoutes();
         }
+        if (getIntent().getStringExtra("back") != null && md == 0) dash.demoBackRide();
         String al = getIntent().getStringExtra("alert");
         if (al != null) dash.demoAlert(al);
         if (md == 8) { dash.quiet = false; sim.state = "pause"; dash.onSample(sim.step()); }
