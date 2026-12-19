@@ -149,6 +149,15 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
             dash.goHome(); dash.demoRoutes();
         }
         if (getIntent().getStringExtra("back") != null && md == 0) dash.demoBackRide();
+        if (getIntent().getStringExtra("voicetest") != null) {
+            Voice.testWav = new java.io.File(android.os.Environment.getExternalStorageDirectory(), "NCT/voix-test.wav").getAbsolutePath();
+            demoH.post(new Runnable() { @Override public void run() {
+                if (voice.nct == 3) {
+                    voice.say("C'est parti. Retour prévu à 12:00. Demi-tour dans 15 min : maison à 21 km. Dans 300 mètres, tourne à droite. Mange 30 g. Tour 3 : 5 min 12, 245 W, 32 km/h.", true);
+                    voice.say("Fais demi-tour maintenant.", false);
+                } else { android.util.Log.i("NCT-VOIX", voice.statusTxt()); demoH.postDelayed(this, 2000); }
+            } });
+        }
         String al = getIntent().getStringExtra("alert");
         if (al != null) dash.demoAlert(al);
         if (md == 8) { dash.quiet = false; sim.state = "pause"; dash.onSample(sim.step()); }
@@ -334,7 +343,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
     }
     private static Voice voice;
     @Override public void say(String text, boolean urgent) { if (voice != null) voice.say(text, urgent); }
-    @Override public void voiceRetry() { if (voice != null && voice.status < 0) { voice.shutdown(); voice = new Voice(this); } }
+    @Override public void voiceRetry() {}
     @Override public String voiceStatus() { return voice == null ? "voix indisponible" : voice.statusTxt(); }
 
     @Override public void afterRide(String name) {

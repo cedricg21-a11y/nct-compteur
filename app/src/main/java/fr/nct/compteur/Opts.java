@@ -48,6 +48,8 @@ public final class Opts {
     static final String[] VOICE = {"NON", "ALERTES", "TOUT"};
     /** 0 muette, 1 lit les alertes, 2 alertes + virages + tours + départ */
     static int voice() { return gi("voiceI", 2); }
+    /** locuteur du modèle de voix (Siwis : une seule voix) */
+    static int voiceSid() { return 0; }
 
     // ---- heure de retour (pour une sortie, effacée après)
     /** heure à laquelle il faut être rentré (ms), 0 = pas d'heure */

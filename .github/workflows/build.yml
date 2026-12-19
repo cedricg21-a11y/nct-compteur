@@ -36,8 +36,31 @@ jobs:
             --title "NCT Compteur v0.1.${{ github.run_number }}" \
             --notes "${{ github.event.head_commit.message }}" --latest
 
+  voix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Paquets de la voix NCT (une seule fois)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view voix-1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "voix déjà publiée"; exit 0; fi
+          set -e
+          curl -fsSL -o and.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-android.tar.bz2
+          curl -fsSL -o m.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-siwis-medium.tar.bz2
+          mkdir and && tar xjf and.tar.bz2 -C and && tar xjf m.tar.bz2
+          S=vits-piper-fr_FR-siwis-medium ; E=$S/espeak-ng-data
+          mkdir -p modele/espeak-ng-data/lang/roa
+          cp $S/fr_FR-siwis-medium.onnx modele/model.onnx ; cp $S/tokens.txt $S/MODEL_CARD modele/
+          cp $E/phondata $E/phonindex $E/phontab $E/intonations $E/fr_dict modele/espeak-ng-data/ ; cp $E/lang/roa/fr modele/espeak-ng-data/lang/roa/
+          (cd modele && zip -q -r ../nct-voix-modele-siwis.zip .)
+          for a in arm64-v8a armeabi-v7a x86 x86_64; do mkdir $a ; cp and/jniLibs/$a/libonnxruntime.so and/jniLibs/$a/libsherpa-onnx-jni.so $a/ ; (cd $a && zip -q -9 ../nct-voix-libs-$a.zip *.so) ; done
+          ls -la *.zip
+          gh release create voix-1 nct-voix-*.zip --repo "$GITHUB_REPOSITORY" --prerelease --latest=false \
+            --title "Voix NCT (données)" \
+            --notes "Voix intégrée de NCT Compteur, téléchargée automatiquement par l'appli : moteur sherpa-onnx 1.13.8 (Apache 2.0) et voix Piper fr_FR-siwis-medium."
+
   screenshots:
-    needs: build
+    needs: [build, voix]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -133,6 +156,10 @@ jobs:
             adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 --ei ff 1500 --ei page 0 -e back 1 ; sleep 5 ; adb exec-out screencap -p > shots/R3-live-retour.png
             adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 --ei ff 1500 --ei page 0 -e back 1 -e alert back ; sleep 3 ; adb exec-out screencap -p > shots/R4-alerte-retour.png
             adb logcat -d | grep -iE "TextToSpeech|tts|pico" | tail -20 > shots/tts.txt || true
+            adb shell am force-stop fr.nct.compteur ; adb logcat -c ; adb shell am start -W -n fr.nct.compteur/.MainActivity -e demo 1 --ei ff 300 -e voicetest 1
+            for i in $(seq 1 90); do adb shell ls /sdcard/NCT/voix-test.wav >/dev/null 2>&1 && break ; sleep 3 ; done ; sleep 8
+            adb pull /sdcard/NCT/voix-test.wav shots/voix-test.wav || true
+            adb logcat -d -s NCT-VOIX:* AndroidRuntime:E | tail -40 > shots/voix.txt || true
             adb shell input keyevent 4 ; sleep 1
             adb shell am force-stop fr.nct.compteur ; adb shell am start -W -n fr.nct.compteur/.MainActivity ; sleep 6 ; adb exec-out screencap -p > shots/8-premier-lancement.png
             adb logcat -d -s AndroidRuntime:E NCT-RIDE:* NCT-BLE:* NCT-MAP:* > shots/logcat.txt || true
