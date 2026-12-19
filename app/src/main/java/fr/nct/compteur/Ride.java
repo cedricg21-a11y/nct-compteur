@@ -149,8 +149,15 @@ public class Ride implements Ble.Listener, LocationListener, SensorEventListener
         }
     }
 
+    private int fastCount;
+
     private void step(long now) {
         if (now - lastFixMs > 5000) gpsFix = false;
+        // départ automatique : le chrono démarre dès que tu roules (> 8 km/h pendant 3 s)
+        if (state.equals("idle") && Opts.autoStart() && (gpsFix || (ble.cscOk() && ble.wheelSpeedKmh >= 0))) {
+            fastCount = speedKmh() > 8 ? fastCount + 1 : 0;
+            if (fastCount >= 3) { fastCount = 0; startStop(); if (ui != null) ui.event("toast", "DÉPART AUTO"); return; }
+        } else fastCount = 0;
         // surveillance : toutes les 15 s, on relance ce qui a décroché
         if (started && now - lastRecover > 15000) recover(false);
         double spd = speedKmh();
@@ -159,13 +166,14 @@ public class Ride implements Ble.Listener, LocationListener, SensorEventListener
 
         // pause automatique : arrêt > 3 s (vitesse connue via GPS ou capteur de roue)
         boolean speedKnown = gpsFix || (ble.cscOk() && ble.wheelSpeedKmh >= 0);
+        float apS = Opts.apSpeed();
         if (autoPause && speedKnown && state.equals("rec")) {
-            slowCount = spd < 2.5 ? slowCount + 1 : 0;
-            if (slowCount >= 3) {
+            slowCount = spd < apS ? slowCount + 1 : 0;
+            if (slowCount >= Opts.apDelay()) {
                 state = "auto"; slowCount = 0;
                 try { if (fit != null) fit.event(now, 4); } catch (Exception ignored) {}
             }
-        } else if (state.equals("auto") && (spd > 4 || !autoPause)) {
+        } else if (state.equals("auto") && (spd > apS + 1.5 || !autoPause)) {
             state = "rec"; lastForDist = null;
             try { if (fit != null) fit.event(now, 0); } catch (Exception ignored) {}
         }

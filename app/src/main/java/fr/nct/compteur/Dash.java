@@ -92,16 +92,21 @@ public class Dash extends View {
     private int backMode = M_DASH, homeSel = 0, histSel = 0;
     private boolean mapExplore;
     private java.util.List<org.json.JSONObject> rides = new java.util.ArrayList<>();
-    static final String[] MENU = {"CAPTEURS", "PROFIL", "PARCOURS", "ALERTES", "ÉCRAN ET SONS", "PLUS…"};
+    static final String[] MENU = {"CAPTEURS", "PROFIL", "PARCOURS", "SORTIE", "ALERTES", "ÉCRAN ET SONS", "PLUS…"};
     static final String[][] SUB = {
-            {"PAUSE AUTOMATIQUE", "ENVOI SUR STRAVA"},
-            {"LUMINOSITÉ", "THÈME", "STYLE DE CARTE", "ALERTES RADAR"},
+            {"PAUSE AUTOMATIQUE", "SEUIL DE PAUSE", "DÉLAI AVANT PAUSE", "DÉPART AUTOMATIQUE", "TOUR AUTOMATIQUE",
+                    "PUISSANCE AFFICHÉE", "MOYENNE PUISSANCE", "MOYENNE CADENCE", "ENVOI SUR STRAVA"},
+            {"LUMINOSITÉ", "THÈME", "STYLE DE CARTE", "PAGE AU DÉPART", "GRIMPÉE AUTOMATIQUE", "CARTE AUX VIRAGES", "DÉFILEMENT DES PAGES", "ALERTES RADAR"},
             {"WI-FI", "BLUETOOTH", "PARAMÈTRES ANDROID"},
             {"SÉCURITÉ", "ÉNERGIE", "MANGER / BOIRE", "VENT", "PARCOURS", "MATÉRIEL", "FORME ET RECORDS", "BRIEFING AU DÉPART", "SON DES ALERTES", "PORTIONS"},
-            {"PAUSE AUTOMATIQUE", "ENVOI SUR STRAVA", "WI-FI", "BLUETOOTH", "PARAMÈTRES ANDROID", "BOUTONS", "QUITTER"}};
+            {"WI-FI", "BLUETOOTH", "PARAMÈTRES ANDROID", "BOUTONS", "QUITTER"}};
     static final String[] SUBT = {"SORTIE", "ÉCRAN ET SONS", "CONNEXIONS", "ALERTES", "PLUS"};
-    static final String[] SUBD1 = {"luminosité de l'écran", "sombre ou clair", "NCT ou standard (comparaison)", "bip quand un véhicule arrive"};
-    static final String[] SUBD4 = {"s'arrête quand tu t'arrêtes", "envoi du .fit en fin de sortie", "réglages Wi-Fi d'Android", "réglages Bluetooth d'Android",
+    static final String[] SUBD0 = {"le chrono s'arrête quand tu t'arrêtes", "vitesse sous laquelle le chrono se met en pause", "temps sous le seuil avant la pause",
+            "le chrono démarre dès que tu roules", "un tour est marqué tout seul", "lissage des watts en gros chiffres",
+            "compter ou non la roue libre (0 W)", "compter ou non les arrêts de pédalage", "envoi du .fit en fin de sortie"};
+    static final String[] SUBD1 = {"luminosité de l'écran", "sombre ou clair", "NCT ou standard (comparaison)", "page affichée en lançant la sortie",
+            "passe sur GRIMPÉE en montée, puis revient", "passe sur CARTE avant un virage du parcours", "les pages défilent toutes seules", "bip quand un véhicule arrive"};
+    static final String[] SUBD4 = {"réglages Wi-Fi d'Android", "réglages Bluetooth d'Android",
             "tous les réglages Android", "réapprendre les 4 boutons", "fermer NCT Compteur"};
     static final String[] SUBD3 = {"nuit, pluie, verglas, capteur perdu", "réservoir bas, départ trop rapide, dérive FC",
             "rappels avec validation, suivi du retard", "retour vent de face, demi-tour, vent qui forcit",
@@ -164,6 +169,55 @@ public class Dash extends View {
 
     private boolean sensFromHome;
 
+    private void doLap(boolean auto) {
+        Metrics.Lap p = m.newLap();
+        host.lap();
+        lapFlashN = String.valueOf(p.n + 1);
+        lapFlashS = (auto ? "AUTO  ·  " : "") + ms(p.t) + "  ·  " + Math.round(p.ap()) + " W  ·  " + f1(p.spd()) + " km/h";
+        lapFlashT = now();
+        lapFar = false;
+    }
+
+    // ---- automatismes pendant la sortie : tour auto, page GRIMPÉE, carte aux virages, défilement
+    private double lapLat = Double.NaN, lapLon;
+    private boolean lapFar;
+
+    private void autoTick(Ride.Sample x, String was) {
+        if (was.equals("idle") && state.equals("rec") && mode == M_HOME) { mode = M_DASH; showPageNow(Math.min(2, Opts.startPage())); }
+        if (state.equals("idle")) { lapLat = Double.NaN; return; }
+        if (!state.equals("rec")) return;
+        // tour automatique
+        int al = Opts.autoLap();
+        Metrics.Lap L = m.lap;
+        if (al == 1 && L.dist >= 1000 || al == 2 && L.dist >= 5000 || al == 3 && L.dist >= 10000 || al == 4 && L.t >= 300 || al == 5 && L.t >= 600) doLap(true);
+        if (x.sGps && !Double.isNaN(x.lat)) {
+            if (Double.isNaN(lapLat)) { lapLat = x.lat; lapLon = x.lon; }
+            double d = Wind.distKm(x.lat, x.lon, lapLat, lapLon) * 1000;
+            if (d > 500) lapFar = true;
+            if (al == 6 && lapFar && d < 30 && L.t > 60) doLap(true);
+        }
+        if (mode != M_DASH) return;
+        autoPaging = true;
+        // page GRIMPÉE automatique
+        Route rt = host.route();
+        boolean climbing = m.inClimb || (rt != null && rt.started && rt.currentClimb() != null);
+        if (Opts.autoClimb()) {
+            if (climbing && !climbAuto && cur != 3 && !turnAuto && x.spd < 40) { climbPrev = cur; showPage(3, 1); climbAuto = true; }
+            else if (!climbing && climbAuto) { climbAuto = false; if (cur == 3) showPage(climbPrev, -1); }
+        }
+        // carte à l'approche d'un virage
+        if (Opts.autoMapTurn() && rt != null && rt.started && !rt.offRoute) {
+            Route.Turn tn = rt.nextTurn();
+            double td = tn != null ? tn.d - rt.along : 1e9;
+            if (td < 250 && !turnAuto && cur != P_MAP) { turnPrev = cur; showPage(P_MAP, 1); turnAuto = true; }
+            else if (turnAuto && td > 350) { turnAuto = false; if (cur == P_MAP) showPage(turnPrev, -1); }
+        }
+        // défilement automatique
+        int sc = Opts.autoScroll();
+        if (sc > 0 && !climbAuto && !turnAuto && coach.current() == null && now() - pageT > sc * 1000L) showPage(cur + 1, 1);
+        autoPaging = false;
+    }
+
 
     private void adjust(int d) {
         if (profSel == 0) m.ftp = Math.max(80, Math.min(600, m.ftp + 5 * d));
@@ -178,9 +232,10 @@ public class Dash extends View {
             case 0: openMode(M_SENS); break;
             case 1: mode = M_PROF; profSel = 0; profEdit = false; break;
             case 2: openRoutes(M_MENU); break;
-            case 3: mode = M_SUB; subId = 3; sel = 0; break;
-            case 4: mode = M_SUB; subId = 1; sel = 0; break;
-            case 5: mode = M_SUB; subId = 4; sel = 0; break;
+            case 3: mode = M_SUB; subId = 0; sel = 0; break;
+            case 4: mode = M_SUB; subId = 3; sel = 0; break;
+            case 5: mode = M_SUB; subId = 1; sel = 0; break;
+            case 6: mode = M_SUB; subId = 4; sel = 0; break;
             case 99: if (state.equals("idle")) host.quitApp(); else toast("SORTIE EN COURS", AMBER); break;
             default: mode = backMode;
         }
@@ -188,18 +243,23 @@ public class Dash extends View {
 
     private void subOk(int id, int i) {
         if (id == 4) {
-            if (i == 0) host.setAutoPause(!host.autoPause());
-            else if (i == 1) { StravaSync st = host.strava(); if (!st.canUpload()) host.stravaSetup(); else host.setUploadAuto(!host.uploadAuto()); }
-            else if (i == 2) host.openSettings(android.provider.Settings.ACTION_WIFI_SETTINGS);
-            else if (i == 3) host.openSettings(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS);
-            else if (i == 4) host.openAndroidSettings();
-            else if (i == 5) { mode = M_DASH; startLearn(); }
+            if (i == 0) host.openSettings(android.provider.Settings.ACTION_WIFI_SETTINGS);
+            else if (i == 1) host.openSettings(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS);
+            else if (i == 2) host.openAndroidSettings();
+            else if (i == 3) { mode = M_DASH; startLearn(); }
             else { if (state.equals("idle")) host.quitApp(); else toast("SORTIE EN COURS", AMBER); }
-        } else if (id == 0 && i == 1) {
-            StravaSync st = host.strava();
-            if (!st.canUpload()) host.stravaSetup(); else host.setUploadAuto(!host.uploadAuto());
         } else if (id == 0) {
-            host.setAutoPause(!host.autoPause());
+            switch (i) {
+                case 0: host.setAutoPause(!host.autoPause()); break;
+                case 1: Opts.next("apSpeedI", 1, Opts.AP_SPEED.length); break;
+                case 2: Opts.next("apDelayI", 1, Opts.AP_DELAY.length); break;
+                case 3: Opts.flip("autoStart", false); break;
+                case 4: Opts.next("autoLap", 0, Opts.LAP_T.length); break;
+                case 5: Opts.next("smoothI", 1, Opts.SMOOTH.length); break;
+                case 6: Opts.flip("zeroP", true); break;
+                case 7: Opts.flip("zeroCad", false); break;
+                default: { StravaSync st = host.strava(); if (!st.canUpload()) host.stravaSetup(); else host.setUploadAuto(!host.uploadAuto()); }
+            }
         } else if (id == 3) {
             if (i < 8) coach.toggle(Coach.FAM[i]);
             else if (i == 8) { coach.cycleSound(); if (coach.sound() > 0) host.alertBeep(true); }
@@ -213,6 +273,10 @@ public class Dash extends View {
                 host.setLight(!LIGHT);
             } else if (i == 2) {
                 host.setMapStandard(!MapHolder.standardStyle);
+            } else if (i == 3) { Opts.next("startPage", 0, Opts.START_PAGE.length);
+            } else if (i == 4) { Opts.flip("autoClimb", true);
+            } else if (i == 5) { Opts.flip("autoMapTurn", false);
+            } else if (i == 6) { Opts.next("scrollI", 0, Opts.SCROLL.length);
             } else { host.setRadarSound(!host.radarSound()); if (host.radarSound()) host.radarBeep(); }
         } else {
             if (i == 0) host.openSettings(android.provider.Settings.ACTION_WIFI_SETTINGS);
@@ -223,13 +287,20 @@ public class Dash extends View {
 
     /** valeur affichée à droite d'une ligne de sous-menu */
     private String subChip(int id, int i) {
-        if (id == 4) {
-            if (i == 0) return host.autoPause() ? "OUI" : "NON";
-            if (i == 1) { StravaSync st = host.strava(); return !st.connected() ? "NON CONNECTÉ" : !st.canUpload() ? "À AUTORISER" : host.uploadAuto() ? "AUTO" : "MANUEL"; }
-            return "›";
+        if (id == 4) return "›";
+        if (id == 0) {
+            switch (i) {
+                case 0: return host.autoPause() ? "OUI" : "NON";
+                case 1: return "SOUS " + Opts.apSpeedTxt();
+                case 2: return Opts.apDelay() + " S";
+                case 3: return Opts.autoStart() ? "OUI" : "NON";
+                case 4: return Opts.LAP_T[Opts.autoLap()];
+                case 5: return Opts.smooth() == 1 ? "INSTANTANÉE" : "MOYENNE " + Opts.smooth() + " S";
+                case 6: return Opts.zeroPower() ? "AVEC ZÉROS" : "SANS ZÉROS";
+                case 7: return Opts.zeroCad() ? "AVEC ZÉROS" : "SANS ZÉROS";
+                default: { StravaSync st = host.strava(); return !st.connected() ? "NON CONNECTÉ" : !st.canUpload() ? "À AUTORISER" : host.uploadAuto() ? "AUTO" : "MANUEL"; }
+            }
         }
-        if (id == 0 && i == 1) { StravaSync st = host.strava(); return !st.connected() ? "NON CONNECTÉ" : !st.canUpload() ? "À AUTORISER" : host.uploadAuto() ? "AUTOMATIQUE" : "MANUEL"; }
-        if (id == 0) return host.autoPause() ? "ACTIVÉE" : "DÉSACTIVÉE";
         if (id == 3) {
             if (i < 8) return coach.on(Coach.FAM[i]) ? "OUI" : "NON";
             if (i == 8) return new String[]{"AUCUN", "CRITIQUES", "TOUTES"}[coach.sound()];
@@ -239,6 +310,10 @@ public class Dash extends View {
             if (i == 0) { int b = host.brightness(); return b < 0 ? "AUTO" : b + " %"; }
             if (i == 1) return LIGHT ? "CLAIR" : "SOMBRE";
             if (i == 2) return MapHolder.standardStyle ? "STANDARD" : "NCT";
+            if (i == 3) return Opts.START_PAGE[Math.min(2, Opts.startPage())];
+            if (i == 4) return Opts.autoClimb() ? "OUI" : "NON";
+            if (i == 5) return Opts.autoMapTurn() ? "OUI" : "NON";
+            if (i == 6) return Opts.autoScroll() == 0 ? "NON" : "TOUTES LES " + Opts.autoScroll() + " S";
             return host.radarSound() ? "SON ACTIVÉ" : "SON COUPÉ";
         }
         return "›";
@@ -395,6 +470,7 @@ public class Dash extends View {
         if (state.equals("auto") && !pauseMenu && !autoMenuShown && now() - autoSince > 60000) { pauseMenu = true; pauseSel = 0; autoMenuShown = true; }
         if (!state.equals("auto")) autoMenuShown = false;
         radarCheck();
+        if (!quiet) autoTick(x, was);
         if (!quiet) {
             coach.tick(x, m, state, host.wind(), host.forecast(), host.sensorBat(), host.route());
             turnBeep();
@@ -467,13 +543,8 @@ public class Dash extends View {
             case "prev": showPage(cur - 1, -1); break;
             case "startstop": confirmUntil = 0; host.startStop(); break;
             case "lap":
-                if (state.equals("rec")) {
-                    Metrics.Lap p = m.newLap();
-                    host.lap();
-                    lapFlashN = String.valueOf(p.n + 1);
-                    lapFlashS = ms(p.t) + "  ·  " + Math.round(p.ap()) + " W  ·  " + f1(p.spd()) + " km/h";
-                    lapFlashT = now();
-                } else if (state.equals("pause") || state.equals("auto")) {
+                if (state.equals("rec")) doLap(false);
+                else if (state.equals("pause") || state.equals("auto")) {
                     pauseMenu = true; pauseSel = 0; delArmed = 0;
                 } else goHome();
                 break;
@@ -593,7 +664,11 @@ public class Dash extends View {
         invalidate();
     }
 
+    private boolean autoPaging, climbAuto, turnAuto;
+    private int climbPrev, turnPrev;
+
     private void showPage(int i, int d) {
+        if (!autoPaging) { climbAuto = false; turnAuto = false; }
         i = (i + PAGES.length) % PAGES.length;
         if (i == cur) return;
         prev = cur; cur = i; dir = d; pageT = now();
@@ -1650,7 +1725,7 @@ public class Dash extends View {
 
     private void go() {
         if (state.equals("idle") && coach.on("brief") && host.alertPrefs().getBoolean("on_brief", false)) { openBrief(); return; }
-        mode = M_DASH; showPageNow(0); if (state.equals("idle")) host.startStop();
+        mode = M_DASH; showPageNow(Opts.startPage()); if (state.equals("idle")) host.startStop();
         invalidate();
     }
 
@@ -1702,9 +1777,11 @@ public class Dash extends View {
             case 0: { int nb = (s.sPwr ? 1 : 0) + (s.sHr ? 1 : 0) + (s.sCsc ? 1 : 0) + (s.sRadar ? 1 : 0); return nb == 0 ? "aucun connecté" : nb + " connecté" + (nb > 1 ? "s" : ""); }
             case 1: return "FTP " + m.ftp + " W · " + f1(m.weight) + " kg · CdA " + String.format(Locale.FRANCE, "%.2f", m.cda);
             case 2: { Route r = host.route(); return r != null ? trunc(r.name, 36) : "aucun parcours chargé"; }
-            case 3: return "son : " + new String[]{"aucun", "critiques seulement", "toutes"}[coach.sound()];
-            case 4: return (LIGHT ? "clair" : "sombre") + " · carte " + (MapHolder.standardStyle ? "standard" : "NCT");
-            default: return "sortie, connexions, boutons, quitter · v" + version;
+            case 3: return (host.autoPause() ? "pause auto sous " + Opts.apSpeedTxt().toLowerCase(Locale.FRANCE) : "pause auto désactivée")
+                    + (Opts.autoLap() > 0 ? " · tour auto " + Opts.LAP_T[Opts.autoLap()].toLowerCase(Locale.FRANCE) : "");
+            case 4: return "son : " + new String[]{"aucun", "critiques seulement", "toutes"}[coach.sound()];
+            case 5: return (LIGHT ? "clair" : "sombre") + " · carte " + (MapHolder.standardStyle ? "standard" : "NCT");
+            default: return "connexions, boutons, quitter · v" + version;
         }
     }
 
@@ -1919,7 +1996,7 @@ public class Dash extends View {
                 boolean off = ch.contains("COUP") || ch.contains("DÉSACT") || ch.equals("VEILLE ACTIVE");
                 int vis = visRows(), st0 = Math.max(0, Math.min(sel - vis + 1, SUB[subId].length - vis));
                 if (i < st0 || i >= st0 + vis) continue;
-                String[] dd = subId == 3 ? SUBD3 : subId == 1 ? SUBD1 : subId == 4 ? SUBD4 : null;
+                String[] dd = subId == 3 ? SUBD3 : subId == 1 ? SUBD1 : subId == 4 ? SUBD4 : subId == 0 ? SUBD0 : null;
                 boolean no = off || ch.equals("NON") || ch.equals("AUCUN") || ch.equals("NON CONNECTÉ");
                 int cc = ch.equals("›") ? DIM : no ? MUTE : ch.equals("CRITIQUES") || ch.equals("À AUTORISER") ? AMBER : CYAN;
                 if (dd != null) rowD(c, i - st0, i == sel, SUB[subId][i], dd[i], ch, cc);
@@ -2187,7 +2264,7 @@ public class Dash extends View {
     }
 
     private void briefButton(String b) {
-        if (b.equals("startstop")) { mode = M_DASH; showPageNow(0); if (state.equals("idle")) host.startStop(); }
+        if (b.equals("startstop")) { mode = M_DASH; showPageNow(Opts.startPage()); if (state.equals("idle")) host.startStop(); }
         else if (b.equals("lap")) { mode = M_HOME; }
     }
 
@@ -2308,6 +2385,7 @@ public class Dash extends View {
     public void demoBrief() { mode = M_HOME; openBrief(); invalidate(); }
     public void demoRavito() { coach.demoSummary(); ravito = true; invalidate(); }
     public void demoAlertMenu() { mode = M_SUB; subId = 3; sel = 2; invalidate(); }
+    public void demoSub(int id) { mode = M_SUB; subId = id; sel = 1; invalidate(); }
 
     // ================================================================= parcours (navigation)
 

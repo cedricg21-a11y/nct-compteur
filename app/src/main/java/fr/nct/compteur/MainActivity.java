@@ -35,6 +35,7 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         if (android.os.Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
         keys = getSharedPreferences("keys", MODE_PRIVATE);
         cfg = getSharedPreferences("cfg", MODE_PRIVATE);
+        Opts.p = cfg;
 
         // rapport de plantage : enregistré, puis affiché au lancement suivant
         final Thread.UncaughtExceptionHandler def = Thread.getDefaultUncaughtExceptionHandler();
@@ -124,6 +125,8 @@ public class MainActivity extends Activity implements Ride.Ui, Dash.Host {
         if (md == 12) dash.demoBrief();
         if (md == 13) dash.demoRavito();
         if (md == 14) dash.demoAlertMenu();
+        if (md == 21) dash.demoSub(0);
+        if (md == 22) dash.demoSub(1);
         if (md == 16) { strava.demo(); dash.goHome(); dash.openStrava(); }
         if (md == 17) { dash.goHome(); dash.demoInfo(); }
         if (md == 20) { wind.demo(); sim.state = "idle"; dash.onSample(sim.step()); dash.goHome(); dash.openMeteo(); }

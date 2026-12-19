@@ -64,7 +64,7 @@ public class Metrics {
         return s / k;
     }
 
-    public double p3() { return avgRing(pwr, pwrN, pwrI, 3); }
+    public double p3() { return avgRing(pwr, pwrN, pwrI, Opts.smooth()); }
     public double p30() { return avgRing(pwr, pwrN, pwrI, 30); }
 
     public void push(double p, int hr, int cad, double spd, double alt, double distM, boolean rec) {
@@ -72,10 +72,11 @@ public class Metrics {
         if (!rec) return;
         t++;
         if (spd > 2) moving++;
-        pTot += p; pCnt++; if (p > maxPower) maxPower = p;
+        boolean countP = p > 0 || Opts.zeroPower();
+        if (countP) { pTot += p; pCnt++; } if (p > maxPower) maxPower = p;
         kj += p / 1000;
         zoneSec[zoneOf(p)]++;
-        if (cad > 0) { cadSum += cad; cadN++; }
+        if (cad > 0 || (cad == 0 && spd > 2 && Opts.zeroCad())) { cadSum += cad; cadN++; }
 
         r30[r30I] = p; r30I = (r30I + 1) % 30; r30N = Math.min(30, r30N + 1);
         if (r30N == 30) { p4Sum += Math.pow(avgRing(r30, 30, r30I, 30), 4); p4N++; }
@@ -110,11 +111,11 @@ public class Metrics {
 
         Lap L = lap;
         L.t++; L.dist = dist - L.dist0;
-        L.pSum += p; L.pN++;
+        if (countP) { L.pSum += p; L.pN++; }
         L.roll[L.rollI] = p; L.rollI = (L.rollI + 1) % 30; L.rollN = Math.min(30, L.rollN + 1);
         if (L.rollN == 30) { L.p4Sum += Math.pow(avgRing(L.roll, 30, L.rollI, 30), 4); L.p4N++; }
         if (hr > 0) { L.hrSum += hr; L.hrN++; }
-        if (cad > 0) { L.cSum += cad; L.cN++; }
+        if (cad > 0 || (cad == 0 && spd > 2 && Opts.zeroCad())) { L.cSum += cad; L.cN++; }
     }
 
     public double avgPower() { return pCnt > 0 ? pTot / pCnt : 0; }
